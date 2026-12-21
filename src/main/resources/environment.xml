@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<config>
+    <db>
+        <path>csv</path>
+    </db>
+    <planets>
+        <planet>Земля</planet>
+        <planet>Сатурн</planet>
+        <planet>Марс</planet>
+        <planet>Венера</planet>
+    </planets>
+    <months>
+        <month id="1">Январь</month>
+        <month id="2">Февраль</month>
+        <month id="3">Март</month>
+    </months>
+</config>

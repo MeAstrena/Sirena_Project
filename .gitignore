@@ -1,0 +1,15 @@
+model/
+model-small/
+target/
+logs/
+data/
+*.jar
+*.zip
+*.png
+*.log
+*.tmp
+history.json
+voice_commands.*
+.idea/
+.gigaide/
+*.iml

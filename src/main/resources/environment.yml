@@ -1,0 +1,13 @@
+db:
+  path: csv
+log:
+  path: logs/sirena.log
+planets:
+  - Земля
+  - Сатурн
+  - Марс
+  - Венера
+months:
+  1: Январь
+  2: Февраль
+  3: Март

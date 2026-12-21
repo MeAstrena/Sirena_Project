@@ -1,0 +1,16 @@
+SIRENA - Голосовой ассистент ПК
+
+Запуск голосового прослушивания:
+java --enable-native-access=ALL-UNNAMED -Dconfig=environment.properties -jar sirena-1.0-SNAPSHOT-jar-with-dependencies.jar csv voice
+
+Добавить голосовую команду:
+java -Dconfig=environment.properties -jar sirena-1.0-SNAPSHOT-jar-with-dependencies.jar csv save "открой браузер" "open_browser"
+
+Список всех записей:
+java -Dconfig=environment.properties -jar sirena-1.0-SNAPSHOT-jar-with-dependencies.jar csv list
+
+Удалить запись по ID:
+java -Dconfig=environment.properties -jar sirena-1.0-SNAPSHOT-jar-with-dependencies.jar csv delete 12345
+
+Провайдеры: csv, xml, jdbc
+Примечание: для запуска на JDK 21+ добавлен флаг --enable-native-access=ALL-UNNAMED для Vosk/JNA.

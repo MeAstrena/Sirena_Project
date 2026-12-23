@@ -177,6 +177,10 @@ public class DataProviderCsv implements IDataProvider {
     }
 
     public void uploadFile(String fileName) throws SirenaException {
+        if (fileName == null || fileName.trim().isEmpty()) {
+            log.error("Пустое имя файла");
+            throw new SirenaException("Имя файла не может быть пустым");
+        }
         try (FileInputStream stream = new FileInputStream(fileName)) {
             if (stream.available() < 0) {
                 throw new IOException("Файл недоступен для чтения: " + fileName);

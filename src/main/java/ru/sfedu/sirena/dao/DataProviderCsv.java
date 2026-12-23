@@ -9,6 +9,7 @@ import ru.sfedu.sirena.utils.Constants;
 import java.io.*;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -22,8 +23,11 @@ public class DataProviderCsv implements IDataProvider {
     @Override
     public void initDataSource() {
         File file = new File(Constants.CSV_FILE_PATH);
-        if (file.getParentFile() != null && !file.getParentFile().exists()) {
-            file.getParentFile().mkdirs();
+        File parent = file.getParentFile();
+        if (parent != null && !parent.exists()) {
+            if (!parent.mkdirs()) {
+                log.warn("Не удалось создать директорию: {}", parent);
+            }
         }
     }
 
@@ -93,10 +97,16 @@ public class DataProviderCsv implements IDataProvider {
 
         if (deleted) {
             if (file.delete()) {
-                tempFile.renameTo(file);
+                if (!tempFile.renameTo(file)) {
+                    log.warn("Не удалось переименовать временный файл: {}", tempFile);
+                }
+            } else {
+                log.warn("Не удалось удалить исходный файл: {}", file);
             }
         } else {
-            tempFile.delete();
+            if (!tempFile.delete()) {
+                log.warn("Не удалось удалить временный файл: {}", tempFile);
+            }
         }
         return deleted;
     }
@@ -122,7 +132,7 @@ public class DataProviderCsv implements IDataProvider {
                         BaseEntity entity = null;
                         long id = Long.parseLong(parts[0]);
                         String type = parts[1];
-                        String d1 = parts.length > 2 ? parts[2] : "";
+                        String d1 = parts[2];
                         String d2 = parts.length > 3 ? parts[3] : "";
 
                         switch (type) {
@@ -158,17 +168,19 @@ public class DataProviderCsv implements IDataProvider {
                         }
                         return entity;
                     })
-                    .filter(e -> e != null)
+                    .filter(Objects::nonNull)
                     .collect(Collectors.toList());
         } catch (Exception e) {
             log.error("Ошибка чтения CSV", e);
-            //return ;
         }
         return list;
     }
 
     public void uploadFile(String fileName) throws SirenaException {
         try (FileInputStream stream = new FileInputStream(fileName)) {
+            if (stream.available() < 0) {
+                throw new IOException("Файл недоступен для чтения: " + fileName);
+            }
             log.debug("Файл открыт: {}", fileName);
         } catch (IOException e) {
             log.error("Ошибка открытия файла: {}", fileName, e);

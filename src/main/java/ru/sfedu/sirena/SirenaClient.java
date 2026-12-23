@@ -14,13 +14,17 @@ import ru.sfedu.sirena.service.SpeechRecognizer;
 import ru.sfedu.sirena.utils.ConfigUtils;
 
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.stream.Collectors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 public class SirenaClient {
     private static final Logger log = LogManager.getLogger(SirenaClient.class);
@@ -155,11 +159,93 @@ public class SirenaClient {
         Optional<VoiceCommand> command = findCommandByPhrase(phrase);
         if (command.isPresent()) {
             historyProvider.saveHistory(command.get(), "executeVoicePhrase", "SUCCESS");
-            executor.execute(command.get().getActionPayload());
+            String payload = command.get().getActionPayload();
+
+            if ("volume_set:dynamic".equalsIgnoreCase(payload)) {
+                Integer volume = extractVolume(phrase);
+                if (volume != null) {
+                    executor.setVolume(volume);
+                } else {
+                    executor.speak("Не поняла громкость. Скажите число от 0 до 100");
+                }
+            } else if ("volume_up".equalsIgnoreCase(payload) || "volume_down".equalsIgnoreCase(payload)) {
+                Integer step = extractVolume(phrase);
+                int delta = step != null ? step : 10;
+                if ("volume_down".equalsIgnoreCase(payload)) {
+                    delta = -delta;
+                }
+                executor.changeVolume(delta);
+            } else {
+                executor.execute(payload);
+            }
             return true;
         }
         log.warn("Команда '{}' не найдена в базе", phrase);
         return false;
+    }
+
+    private Integer extractVolume(String phrase) {
+        if (phrase == null) return null;
+        String lower = phrase.toLowerCase(Locale.ROOT).replace("ё", "е");
+
+        Matcher m = Pattern.compile("\\b(\\d{1,3})\\b").matcher(lower);
+        if (m.find()) {
+            int val = Integer.parseInt(m.group(1));
+            if (val >= 0 && val <= 100) return val;
+        }
+
+        Map<String, Integer> words = new HashMap<>();
+        words.put("ноль", 0);
+        words.put("один", 1);
+        words.put("одна", 1);
+        words.put("два", 2);
+        words.put("две", 2);
+        words.put("три", 3);
+        words.put("четыре", 4);
+        words.put("пять", 5);
+        words.put("шесть", 6);
+        words.put("семь", 7);
+        words.put("восемь", 8);
+        words.put("девять", 9);
+        words.put("десять", 10);
+        words.put("одиннадцать", 11);
+        words.put("двенадцать", 12);
+        words.put("тринадцать", 13);
+        words.put("четырнадцать", 14);
+        words.put("пятнадцать", 15);
+        words.put("шестнадцать", 16);
+        words.put("семнадцать", 17);
+        words.put("восемнадцать", 18);
+        words.put("девятнадцать", 19);
+        words.put("двадцать", 20);
+        words.put("тридцать", 30);
+        words.put("сорок", 40);
+        words.put("пятьдесят", 50);
+        words.put("пятдесят", 50);
+        words.put("шестьдесят", 60);
+        words.put("шестдесят", 60);
+        words.put("семьдесят", 70);
+        words.put("семдесят", 70);
+        words.put("восемьдесят", 80);
+        words.put("восемдесят", 80);
+        words.put("девяносто", 90);
+        words.put("девяноста", 90);
+        words.put("сто", 100);
+
+        String[] tokens = lower.split("[^а-я0-9]+");
+        int total = 0;
+        boolean found = false;
+        for (String t : tokens) {
+            if (words.containsKey(t)) {
+                total += words.get(t);
+                found = true;
+            }
+        }
+        if (found) {
+            if (total > 100) total = 100;
+            return total;
+        }
+        return null;
     }
 
     public void startVoiceLoop() {

@@ -39,6 +39,62 @@ import javax.imageio.ImageIO;
 
 public class CommandExecutor {
     private static final Logger log = LogManager.getLogger(CommandExecutor.class);
+    private static final String AUDIO_CS =
+            "using System;\n" +
+                    "using System.Runtime.InteropServices;\n" +
+                    "[ComImport, Guid(\"BCDE0395-E52F-467C-8E3D-C4579291692E\")]\n" +
+                    "public class MMDeviceEnumeratorComObject { }\n" +
+                    "[ComImport, Guid(\"A95664D2-9614-4F35-A746-DE8DB63617E6\"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]\n" +
+                    "public interface IMMDeviceEnumerator {\n" +
+                    "    int NotImpl1();\n" +
+                    "    int GetDefaultAudioEndpoint(int dataFlow, int role, out IMMDevice ppDevice);\n" +
+                    "}\n" +
+                    "[ComImport, Guid(\"D666063F-1587-4E43-81F1-B948E807363F\"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]\n" +
+                    "public interface IMMDevice {\n" +
+                    "    int Activate(ref Guid iid, int dwClsCtx, IntPtr pActivationParams, [MarshalAs(UnmanagedType.IUnknown)] out object ppInterface);\n" +
+                    "}\n" +
+                    "[ComImport, Guid(\"5CDF2C82-841E-4546-9722-0CF74078229A\"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]\n" +
+                    "public interface IAudioEndpointVolume {\n" +
+                    "    int NotImpl1(); int NotImpl2();\n" +
+                    "    int GetChannelCount(out uint pnChannelCount);\n" +
+                    "    int SetMasterVolumeLevel(float fLevelDB, ref Guid pguidEventContext);\n" +
+                    "    int SetMasterVolumeLevelScalar(float fLevel, ref Guid pguidEventContext);\n" +
+                    "    int GetMasterVolumeLevel(out float pfLevelDB);\n" +
+                    "    int GetMasterVolumeLevelScalar(out float pfLevel);\n" +
+                    "    int SetChannelVolumeLevel(uint nChannel, float fLevelDB, ref Guid pguidEventContext);\n" +
+                    "    int SetChannelVolumeLevelScalar(uint nChannel, float fLevel, ref Guid pguidEventContext);\n" +
+                    "    int GetChannelVolumeLevel(uint nChannel, out float pfLevelDB);\n" +
+                    "    int GetChannelVolumeLevelScalar(uint nChannel, out float pfLevel);\n" +
+                    "    int SetMute([MarshalAs(UnmanagedType.Bool)] bool bMute, ref Guid pguidEventContext);\n" +
+                    "    int GetMute([MarshalAs(UnmanagedType.Bool)] out bool pbMute);\n" +
+                    "}\n" +
+                    "public class AudioControl {\n" +
+                    "    private static IAudioEndpointVolume GetEndpoint() {\n" +
+                    "        IMMDeviceEnumerator enumerator = (IMMDeviceEnumerator)new MMDeviceEnumeratorComObject();\n" +
+                    "        IMMDevice device;\n" +
+                    "        enumerator.GetDefaultAudioEndpoint(0, 1, out device);\n" +
+                    "        Guid iid = typeof(IAudioEndpointVolume).GUID;\n" +
+                    "        object obj;\n" +
+                    "        device.Activate(ref iid, 23, IntPtr.Zero, out obj);\n" +
+                    "        return (IAudioEndpointVolume)obj;\n" +
+                    "    }\n" +
+                    "    public static void SetVolume(float level) {\n" +
+                    "        IAudioEndpointVolume vol = GetEndpoint();\n" +
+                    "        Guid empty = Guid.Empty;\n" +
+                    "        vol.SetMasterVolumeLevelScalar(level, ref empty);\n" +
+                    "    }\n" +
+                    "    public static float GetVolume() {\n" +
+                    "        IAudioEndpointVolume vol = GetEndpoint();\n" +
+                    "        float level;\n" +
+                    "        vol.GetMasterVolumeLevelScalar(out level);\n" +
+                    "        return level;\n" +
+                    "    }\n" +
+                    "    public static void SetMute(bool mute) {\n" +
+                    "        IAudioEndpointVolume vol = GetEndpoint();\n" +
+                    "        Guid empty = Guid.Empty;\n" +
+                    "        vol.SetMute(mute, ref empty);\n" +
+                    "    }\n" +
+                    "}\n";
     private static final DateTimeFormatter SCREENSHOT_FORMAT =
             DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss-SSS");
     private final AppFinder appFinder = new AppFinder();
@@ -146,13 +202,13 @@ public class CommandExecutor {
                     sayWeather();
                     break;
                 case "volume_up":
-                    sendVirtualKey(0xAF, "Громкость увеличена");
+                    changeVolume(10);
                     break;
                 case "volume_down":
-                    sendVirtualKey(0xAE, "Громкость уменьшена");
+                    changeVolume(-10);
                     break;
                 case "mute":
-                    sendVirtualKey(0xAD, "Звук выключен");
+                    muteSound();
                     break;
                 case "unmute":
                     unmuteSound();
@@ -654,25 +710,51 @@ public class CommandExecutor {
         speak(message);
     }
 
-    private void unmuteSound() {
-        String script = "$wsh = New-Object -ComObject WScript.Shell; " +
-                "$wsh.SendKeys([char]175); " +
-                "Start-Sleep -Milliseconds 100; " +
-                "$wsh.SendKeys([char]175)";
+    private void runAudioPs(String body) {
+        String script = "Add-Type -TypeDefinition @'\n" + AUDIO_CS + "'@\n" + body;
         runPowerShell(script);
-        log.info("Звук включён");
-        speak("Звук включён");
     }
 
-    private void setVolume(int level) {
+    private String runAudioPsOutput(String body) {
+        String script = "Add-Type -TypeDefinition @'\n" + AUDIO_CS + "'@\n" + body;
+        return runPowerShellWithOutput(script);
+    }
+
+    public void setVolume(int level) {
         int clamped = Math.max(0, Math.min(100, level));
-        String script = "$wsh = New-Object -ComObject WScript.Shell; 1..50 | ForEach-Object { $wsh.SendKeys([char]174) }; " +
-                "1.." + clamped + " | ForEach-Object { $wsh.SendKeys([char]175) }";
-        runPowerShell(script);
+        String val = String.format(Locale.ROOT, "%.2f", clamped / 100.0f);
+        runAudioPs("[AudioControl]::SetVolume(" + val + ") | Out-Null\n" +
+                "[AudioControl]::SetMute($false) | Out-Null\n");
         log.info("Громкость установлена на {}%", clamped);
         speak("Громкость установлена на " + clamped + " процентов");
     }
 
+    public void changeVolume(int deltaPercent) {
+        if (deltaPercent == 0) return;
+        String delta = String.format(Locale.ROOT, "%.2f", deltaPercent / 100.0f);
+        String out = runAudioPsOutput(
+                "$cur = [AudioControl]::GetVolume()\n" +
+                        "$new = [Math]::Max(0.0, [Math]::Min(1.0, $cur + (" + delta + ")))\n" +
+                        "[AudioControl]::SetVolume([float]$new) | Out-Null\n" +
+                        "[AudioControl]::SetMute($false) | Out-Null\n" +
+                        "[Math]::Round($new * 100)\n");
+        int result = parseIntSafe(out);
+        String dir = deltaPercent > 0 ? "увеличена" : "уменьшена";
+        log.info("Громкость {} до {}%", dir, result);
+        speak("Громкость " + result + " процентов");
+    }
+
+    private void muteSound() {
+        runAudioPs("[AudioControl]::SetMute($true) | Out-Null\n");
+        log.info("Звук выключен");
+        speak("Звук выключен");
+    }
+
+    private void unmuteSound() {
+        runAudioPs("[AudioControl]::SetMute($false) | Out-Null\n");
+        log.info("Звук включён");
+        speak("Звук включён");
+    }
     private void adjustBrightness(int delta) {
         String getScript = "(Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightness).CurrentBrightness";
         String currentStr = runPowerShellWithOutput(getScript);

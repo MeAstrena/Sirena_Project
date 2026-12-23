@@ -9,7 +9,7 @@ SIRENA — голосовой ассистент ПК
 1. Модель распознавания речи (Vosk)
 ----------------------------------
 Скачать русскую модель: https://alphacephei.com/vosk/models
-Рекомендуемая: vosk-model-ru-0.42 (или vosk-model-small-ru-0.22)
+Рекомендуемая: vosk-model-ru-0.42 (или облегчённая vosk-model-small-ru-0.22)
 
 После скачивания распакуйте архив и переименуйте папку в "model".
 Папка "model" обязательно должна лежать в корне проекта (рядом с pom.xml):
@@ -30,15 +30,22 @@ db.path=csv                       — провайдер данных: csv, xml 
 weather.city=Ростов-на-Дону       — город для озвучки погоды
 screenshots.path=screenshots      — папка для сохранения скриншотов (пути через /)
 open_chrome=C:/.../chrome.exe     — путь к приложению для запуска по команде
+open_opera=C:/.../opera.exe
+open_edge=C:/.../msedge.exe
+open_yandex=C:/.../browser.exe
+open_firefox=C:/.../firefox.exe
 open_discord=C:/.../Discord.exe   — путь/команда запуска Discord
+open_telegram=C:/.../Telegram.exe
 
 Примечание: если путь к приложению не задан, AppFinder попробует найти .exe
 автоматически и допишет путь в environment.properties.
 
-3. Перечень голосовых команд (по одной фразе на команду)
---------------------------------------------------------
+3. Голосовые команды
+--------------------
 Команды хранятся в data/voice_commands.csv (кодировка UTF-8).
 Формат строки: id,VoiceCommand,фразы через |,действие
+
+В текущем файле 29 команд. Ниже — по одной фразе на команду (без синонимов):
 
 Фраза                         Действие
 ----------------------------------------------------------------
@@ -51,6 +58,8 @@ open_discord=C:/.../Discord.exe   — путь/команда запуска Dis
 открой дискорд                open_discord
 сверни дискорд                minimize_discord
 закрой дискорд                close_discord
+сделай скриншот               screenshot
+включи звук                   unmute
 открой эдж                    open_edge
 сверни эдж                    minimize_edge
 закрой эдж                    close_edge
@@ -63,37 +72,21 @@ open_discord=C:/.../Discord.exe   — путь/команда запуска Dis
 открой телеграм               open_telegram
 сверни телеграм               minimize_telegram
 закрой телеграм               close_telegram
-открой браузер                open_browser
-открой ютуб                   open_youtube
-открой калькулятор            open_calculator
-сделай скриншот               screenshot
 который час                   time
 какая погода                  weather
 громче                        volume_up
 тише                          volume_down
 выключи звук                  mute
-включи звук                   unmute
-громкость 50                  volume_set:dynamic
-громче на 20                  volume_up (число берётся из фразы)
-тише на 20                    volume_down (число берётся из фразы)
-выключи компьютер             shutdown_pc
-отмени выключение             cancel_shutdown
-пауза                         play_pause
-следующее видео               next_video
-переключи вкладку             switch_tab
-найди котиков                 search:котиков
-открой сайт гитхаб            open_url:https://github.com
-создай файл                   create_file:data/note.txt
-создай папку                  create_folder:data/myfolder
-удали файл                    delete_file:data/note.txt
-переименуй файл               rename_file:data/note.txt|data/note_new.txt
-запиши в файл привет          edit_file:data/note.txt|Привет, Sirena!
-яркость 80                    brightness_set:80
-ярче                          brightness_up
-темнее                        brightness_down
-рабочий режим                 mode:open_browser;open_discord;volume_set:60
-запусти макрос крафт          macro:E,CTRL+C,SPACE
-запусти игру                  launch_game:minecraft
+громкость <число>             volume_set:dynamic
+
+Пояснения:
+- «громкость <число>» — можно говорить «громкость 50», «установи громкость пятьдесят»,
+  «поставь громкость 30» и т.п. Число от 0 до 100 берётся из фразы.
+- «громче» и «тише» можно говорить с числом: «громче на 20», «тише на двадцать процентов».
+- Полный список синонимов для каждой команды — в самом data/voice_commands.csv.
+- В CommandExecutor также реализованы дополнительные действия (яркость, работа с файлами,
+  макросы, режимы, выключение ПК, ютуб и др.), но они появятся в голосовом режиме,
+  только если добавить соответствующие строки в data/voice_commands.csv.
 
 4. Запуск приложения
 --------------------

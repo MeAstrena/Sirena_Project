@@ -182,8 +182,7 @@ public class DataProviderCsv implements IDataProvider {
             list = reader.lines()
                     .map(line -> line.split(",", 4))
                     .filter(parts -> parts.length >= 3 && !parts[0].equals("null") && !parts[0].trim().isEmpty())
-                    .map(parts -> parseLine(parts))
-                    .filter(Objects::nonNull)
+                    .map(this::parseLine)                    .filter(Objects::nonNull)
                     .collect(Collectors.toList());
         } catch (Exception e) {
             log.error("Ошибка чтения CSV", e);
@@ -211,7 +210,7 @@ public class DataProviderCsv implements IDataProvider {
 
             String type = parts[1].trim();
             String d1 = parts[2] != null ? parts[2] : "";
-            String d2 = parts.length > 3 && parts[3] != null ? parts[3] : "";
+            String d2 = parts[3];
 
             switch (type) {
                 case "VoiceCommand":

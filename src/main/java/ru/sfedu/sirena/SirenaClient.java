@@ -19,6 +19,8 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 
 public class SirenaClient {
     private static final Logger log = LogManager.getLogger(SirenaClient.class);
@@ -179,18 +181,21 @@ public class SirenaClient {
         try {
             while (!Thread.currentThread().isInterrupted()) {
                 while (executor.isSpeaking()) {
-                    Thread.sleep(100);
+                    if (Thread.currentThread().isInterrupted()) {
+                        recognizer.closeRecognizer();
+                        return;
+                    }
+                    LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(100));
                 }
-                Thread.sleep(300);
+                LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(300));
 
                 String spokenText = recognizer.listenOnce();
                 if (spokenText != null && !spokenText.isEmpty()) {
                     executeVoicePhrase(spokenText);
                 }
             }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            log.info("Голосовой цикл остановлен");
+        } catch (Exception e) {
+            log.error("Ошибка голосового цикла", e);
         } finally {
             recognizer.closeRecognizer();
         }

@@ -12,7 +12,6 @@ import java.awt.Robot;
 import java.awt.Toolkit;
 import java.awt.event.KeyEvent;
 import java.awt.image.BufferedImage;
-import java.io.File;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -109,11 +108,11 @@ public class CommandExecutor {
                 return;
             }
             if (lower.startsWith("brightness_set:")) {
-                setBrightness(parseIntSafe(action.substring("brightness_set:".length()), 50));
+                setBrightness(parseIntSafe(action.substring("brightness_set:".length())));
                 return;
             }
             if (lower.startsWith("volume_set:")) {
-                setVolume(parseIntSafe(action.substring("volume_set:".length()), 50));
+                setVolume(parseIntSafe(action.substring("volume_set:".length())));
                 return;
             }
             if (lower.startsWith("minimize_")) {
@@ -217,28 +216,31 @@ public class CommandExecutor {
             cleanAlias = cleanAlias.substring("open_".length());
         }
 
-        if ("browser".equals(cleanAlias)) {
-            openUrl("https://ya.ru");
-            speak("Открываю браузер");
-            return;
-        }
-        if ("youtube".equals(cleanAlias)) {
-            openUrl("https://www.youtube.com");
-            speak("Открываю ютуб");
-            return;
-        }
-        if ("calculator".equals(cleanAlias) || "calc".equals(cleanAlias)) {
-            runCommand(new String[]{"calc"});
-            speak("Калькулятор открыт");
-            return;
-        }
-        if ("discord".equals(cleanAlias) || "дискорд".equals(cleanAlias) || "скотт".equals(cleanAlias)) {
-            restoreOrLaunchProtocol("Discord", "discord://");
-            return;
-        }
-        if ("telegram".equals(cleanAlias) || "телеграм".equals(cleanAlias)) {
-            restoreOrLaunchProtocol("Telegram", "tg://");
-            return;
+        switch (cleanAlias) {
+            case "browser":
+                openUrl("https://ya.ru");
+                speak("Открываю браузер");
+                return;
+            case "youtube":
+                openUrl("https://www.youtube.com");
+                speak("Открываю ютуб");
+                return;
+            case "calculator":
+            case "calc":
+                runCommand(new String[]{"calc"});
+                speak("Калькулятор открыт");
+                return;
+            case "discord":
+            case "дискорд":
+            case "скотт":
+                restoreOrLaunchProtocol("Discord", "discord://");
+                return;
+            case "telegram":
+            case "телеграм":
+                restoreOrLaunchProtocol("Telegram", "tg://");
+                return;
+            default:
+                break;
         }
 
         String procName = resolveProcessName(cleanAlias);
@@ -291,8 +293,14 @@ public class CommandExecutor {
     }
 
     private boolean restoreWindow(String processName) {
+        String maximizeLine = "opera".equalsIgnoreCase(processName)
+                ? "  [WinApiRestore]::ShowWindowAsync($p.MainWindowHandle, 3) | Out-Null\n"
+                : "";
         String ps = "$p = Get-Process -Name '" + escapePs(processName) + "' -ErrorAction SilentlyContinue | " +
-                "Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1\n" +
+                "Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -ne '' } | " +
+                "Sort-Object -Property @{Expression={$_.MainWindowTitle.Length};Descending=$true} | Select-Object -First 1\n" +
+                "if (-not $p) { $p = Get-Process -Name '" + escapePs(processName) + "' -ErrorAction SilentlyContinue | " +
+                "Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1 }\n" +
                 "if ($p) {\n" +
                 "  Add-Type @\"\n" +
                 "using System;\n" +
@@ -303,6 +311,7 @@ public class CommandExecutor {
                 "}\n" +
                 "\"@\n" +
                 "  [WinApiRestore]::ShowWindowAsync($p.MainWindowHandle, 9) | Out-Null\n" +
+                maximizeLine +
                 "  [WinApiRestore]::SetForegroundWindow($p.MainWindowHandle) | Out-Null\n" +
                 "  Write-Output 'RESTORED'\n" +
                 "}\n";
@@ -480,15 +489,26 @@ public class CommandExecutor {
     }
 
     public void openUrl(String url) {
+        if (url == null || url.trim().isEmpty()) return;
+        String clean = url.trim();
         try {
-            if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
-                Desktop.getDesktop().browse(new URI(url));
-            } else {
-                runCommand(new String[]{"rundll32", "url.dll,FileProtocolHandler", url});
+            if (clean.startsWith("http://") || clean.startsWith("https://")) {
+                if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
+                    Desktop.getDesktop().browse(new URI(clean));
+                    log.info("Открыт URL: {}", clean);
+                    return;
+                }
             }
-            log.info("Открыт URL: {}", url);
+            runCommand(new String[]{"cmd", "/c", "start", "", clean});
+            log.info("Открыт URL через cmd: {}", clean);
         } catch (Exception e) {
-            log.error("Ошибка открытия URL: {}", url, e);
+            log.error("Ошибка открытия URL: {}", clean, e);
+            try {
+                runCommand(new String[]{"rundll32", "url.dll,FileProtocolHandler", clean});
+                log.info("Открыт URL через rundll32: {}", clean);
+            } catch (Exception ex) {
+                log.error("Не удалось открыть URL: {}", clean, ex);
+            }
         }
     }
 
@@ -643,7 +663,7 @@ public class CommandExecutor {
     private void adjustBrightness(int delta) {
         String getScript = "(Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightness).CurrentBrightness";
         String currentStr = runPowerShellWithOutput(getScript);
-        int current = parseIntSafe(currentStr, 50);
+        int current = parseIntSafe(currentStr);
         setBrightness(Math.max(0, Math.min(100, current + delta)));
     }
 
@@ -678,10 +698,9 @@ public class CommandExecutor {
     }
 
     private void runCommand(String[] command) {
-        try {
-            ProcessBuilder pb = new ProcessBuilder(command);
-            pb.redirectErrorStream(true);
-            Process process = pb.start();
+        ProcessBuilder pb = new ProcessBuilder(command);
+        pb.redirectErrorStream(true);
+        try (Process process = pb.start()) {
             process.waitFor(5, TimeUnit.SECONDS);
         } catch (Exception e) {
             log.error("Ошибка запуска процесса", e);
@@ -691,12 +710,13 @@ public class CommandExecutor {
     private String runPowerShellWithOutput(String script) {
         try {
             String encoded = encodePowerShell(script);
-            Process process = new ProcessBuilder("powershell", "-NoProfile", "-EncodedCommand", encoded)
-                    .redirectErrorStream(true)
-                    .start();
-            String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-            process.waitFor(5, TimeUnit.SECONDS);
-            return output.trim();
+            ProcessBuilder pb = new ProcessBuilder("powershell", "-NoProfile", "-EncodedCommand", encoded);
+            pb.redirectErrorStream(true);
+            try (Process process = pb.start()) {
+                String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+                process.waitFor(5, TimeUnit.SECONDS);
+                return output.trim();
+            }
         } catch (Exception e) {
             log.error("Ошибка выполнения PowerShell", e);
             return "";
@@ -706,10 +726,11 @@ public class CommandExecutor {
     private void runPowerShell(String script) {
         try {
             String encoded = encodePowerShell(script);
-            Process process = new ProcessBuilder("powershell", "-NoProfile", "-EncodedCommand", encoded)
-                    .redirectErrorStream(true)
-                    .start();
-            process.waitFor(10, TimeUnit.SECONDS);
+            ProcessBuilder pb = new ProcessBuilder("powershell", "-NoProfile", "-EncodedCommand", encoded);
+            pb.redirectErrorStream(true);
+            try (Process process = pb.start()) {
+                process.waitFor(10, TimeUnit.SECONDS);
+            }
         } catch (Exception e) {
             log.error("Ошибка выполнения PowerShell", e);
         }
@@ -720,11 +741,11 @@ public class CommandExecutor {
         return Base64.getEncoder().encodeToString(utf16le);
     }
 
-    private int parseIntSafe(String str, int fallback) {
+    private int parseIntSafe(String str) {
         try {
             return Integer.parseInt(str.trim());
         } catch (Exception e) {
-            return fallback;
+            return 50;
         }
     }
 
@@ -738,56 +759,57 @@ public class CommandExecutor {
             String city = props.getProperty("weather.city", "Москва").trim();
             if (city.isEmpty()) city = "Москва";
 
-            HttpClient client = HttpClient.newBuilder()
+            try (HttpClient client = HttpClient.newBuilder()
                     .connectTimeout(Duration.ofSeconds(5))
-                    .build();
+                    .build()) {
 
-            String geoUrl = "https://geocoding-api.open-meteo.com/v1/search?name="
-                    + URLEncoder.encode(city, StandardCharsets.UTF_8)
-                    + "&count=1&language=ru&format=json";
+                String geoUrl = "https://geocoding-api.open-meteo.com/v1/search?name="
+                        + URLEncoder.encode(city, StandardCharsets.UTF_8)
+                        + "&count=1&language=ru&format=json";
 
-            HttpResponse<String> geoResp = client.send(
-                    HttpRequest.newBuilder(URI.create(geoUrl)).GET().build(),
-                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                HttpResponse<String> geoResp = client.send(
+                        HttpRequest.newBuilder(URI.create(geoUrl)).GET().build(),
+                        HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
 
-            ObjectMapper mapper = new ObjectMapper();
-            JsonNode geoRoot = mapper.readTree(geoResp.body());
-            JsonNode results = geoRoot.get("results");
-            if (results == null || !results.isArray() || results.size() == 0) {
-                speak("Не удалось найти город " + city);
-                return;
+                ObjectMapper mapper = new ObjectMapper();
+                JsonNode geoRoot = mapper.readTree(geoResp.body());
+                JsonNode results = geoRoot.get("results");
+                if (results == null || !results.isArray() || results.isEmpty()) {
+                    speak("Не удалось найти город " + city);
+                    return;
+                }
+
+                JsonNode first = results.get(0);
+                double lat = first.get("latitude").asDouble();
+                double lon = first.get("longitude").asDouble();
+                String resolvedCity = first.has("name") ? first.get("name").asText() : city;
+
+                String weatherUrl = "https://api.open-meteo.com/v1/forecast?latitude=" + lat
+                        + "&longitude=" + lon
+                        + "&current_weather=true&timezone=auto";
+
+                HttpResponse<String> wResp = client.send(
+                        HttpRequest.newBuilder(URI.create(weatherUrl)).GET().build(),
+                        HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+
+                JsonNode wRoot = mapper.readTree(wResp.body());
+                JsonNode cw = wRoot.get("current_weather");
+                if (cw == null) {
+                    speak("Не удалось получить погоду");
+                    return;
+                }
+
+                double temp = cw.get("temperature").asDouble();
+                double wind = cw.get("windspeed").asDouble();
+                int code = cw.get("weathercode").asInt();
+
+                String desc = describeWeatherCode(code);
+                long roundedTemp = Math.round(temp);
+                String text = "В городе " + resolvedCity + " сейчас " + roundedTemp
+                        + " градусов, " + desc + ", ветер " + Math.round(wind) + " километров в час.";
+                log.info("Погода: {}", text);
+                speak(text);
             }
-
-            JsonNode first = results.get(0);
-            double lat = first.get("latitude").asDouble();
-            double lon = first.get("longitude").asDouble();
-            String resolvedCity = first.has("name") ? first.get("name").asText() : city;
-
-            String weatherUrl = "https://api.open-meteo.com/v1/forecast?latitude=" + lat
-                    + "&longitude=" + lon
-                    + "&current_weather=true&timezone=auto";
-
-            HttpResponse<String> wResp = client.send(
-                    HttpRequest.newBuilder(URI.create(weatherUrl)).GET().build(),
-                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-
-            JsonNode wRoot = mapper.readTree(wResp.body());
-            JsonNode cw = wRoot.get("current_weather");
-            if (cw == null) {
-                speak("Не удалось получить погоду");
-                return;
-            }
-
-            double temp = cw.get("temperature").asDouble();
-            double wind = cw.get("windspeed").asDouble();
-            int code = cw.get("weathercode").asInt();
-
-            String desc = describeWeatherCode(code);
-            long roundedTemp = Math.round(temp);
-            String text = "В городе " + resolvedCity + " сейчас " + roundedTemp
-                    + " градусов, " + desc + ", ветер " + Math.round(wind) + " километров в час.";
-            log.info("Погода: {}", text);
-            speak(text);
         } catch (Exception e) {
             log.error("Ошибка получения погоды", e);
             speak("Не удалось получить данные о погоде");

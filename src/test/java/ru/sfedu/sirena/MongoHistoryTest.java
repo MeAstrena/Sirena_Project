@@ -153,4 +153,17 @@ public class MongoHistoryTest extends TestBase {
 
         provider.jsonArrayToObjectList(Collections.singletonList(badMap), VoiceCommand.class);
     }
+
+    @Test
+    public void testObjectToJsonUserAndHistoryContent() {
+        log.info("История: сериализация User и HistoryContent");
+        MongoHistoryProvider provider = new MongoHistoryProvider();
+
+        String userJson = provider.objectToJson(createUser());
+        Assert.assertTrue(userJson.contains("test_user"));
+
+        HistoryContent content = createHistoryContent();
+        String historyJson = provider.objectToJson(content);
+        Assert.assertTrue(historyJson.contains("VoiceCommand"));
+    }
 }

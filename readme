@@ -1,16 +1,119 @@
-SIRENA - Голосовой ассистент ПК
+SIRENA — голосовой ассистент ПК
+==============================
 
-Запуск голосового прослушивания:
-java --enable-native-access=ALL-UNNAMED -Dconfig=environment.properties -jar sirena-1.0-SNAPSHOT-jar-with-dependencies.jar csv voice
+Требования:
+- Java 11+ (для JDK 21+ при запуске добавьте VM-опцию: --enable-native-access=ALL-UNNAMED)
+- Микрофон
+- Папка model с русской моделью Vosk в корне проекта
 
-Добавить голосовую команду:
-java -Dconfig=environment.properties -jar sirena-1.0-SNAPSHOT-jar-with-dependencies.jar csv save "открой браузер" "open_browser"
+1. Модель распознавания речи (Vosk)
+----------------------------------
+Скачать русскую модель: https://alphacephei.com/vosk/models
+Рекомендуемая: vosk-model-ru-0.42 (или vosk-model-small-ru-0.22)
 
-Список всех записей:
-java -Dconfig=environment.properties -jar sirena-1.0-SNAPSHOT-jar-with-dependencies.jar csv list
+После скачивания распакуйте архив и переименуйте папку в "model".
+Папка "model" обязательно должна лежать в корне проекта (рядом с pom.xml):
 
-Удалить запись по ID:
-java -Dconfig=environment.properties -jar sirena-1.0-SNAPSHOT-jar-with-dependencies.jar csv delete 12345
+Sirena Project/
+├── pom.xml
+├── model/
+├── data/
+├── src/
+└── ...
 
-Провайдеры: csv, xml, jdbc
-Примечание: для запуска на JDK 21+ добавлен флаг --enable-native-access=ALL-UNNAMED для Vosk/JNA.
+2. Настройка под себя
+---------------------
+Файл настроек: src/main/resources/environment.properties (кодировка UTF-8).
+
+Основные параметры:
+db.path=csv                       — провайдер данных: csv, xml или jdbc
+weather.city=Ростов-на-Дону       — город для озвучки погоды
+screenshots.path=screenshots      — папка для сохранения скриншотов (пути через /)
+open_chrome=C:/.../chrome.exe     — путь к приложению для запуска по команде
+open_discord=C:/.../Discord.exe   — путь/команда запуска Discord
+
+Примечание: если путь к приложению не задан, AppFinder попробует найти .exe
+автоматически и допишет путь в environment.properties.
+
+3. Перечень голосовых команд (по одной фразе на команду)
+--------------------------------------------------------
+Команды хранятся в data/voice_commands.csv (кодировка UTF-8).
+Формат строки: id,VoiceCommand,фразы через |,действие
+
+Фраза                         Действие
+----------------------------------------------------------------
+открой хром                   open_chrome
+сверни хром                   minimize_chrome
+закрой хром                   close_chrome
+открой оперу                  open_opera
+сверни оперу                  minimize_opera
+закрой оперу                  close_opera
+открой дискорд                open_discord
+сверни дискорд                minimize_discord
+закрой дискорд                close_discord
+открой эдж                    open_edge
+сверни эдж                    minimize_edge
+закрой эдж                    close_edge
+открой яндекс                 open_yandex
+сверни яндекс                 minimize_yandex
+закрой яндекс                 close_yandex
+открой файрфокс               open_firefox
+сверни файрфокс               minimize_firefox
+закрой файрфокс               close_firefox
+открой телеграм               open_telegram
+сверни телеграм               minimize_telegram
+закрой телеграм               close_telegram
+открой браузер                open_browser
+открой ютуб                   open_youtube
+открой калькулятор            open_calculator
+сделай скриншот               screenshot
+который час                   time
+какая погода                  weather
+громче                        volume_up
+тише                          volume_down
+выключи звук                  mute
+включи звук                   unmute
+громкость 50                  volume_set:dynamic
+громче на 20                  volume_up (число берётся из фразы)
+тише на 20                    volume_down (число берётся из фразы)
+выключи компьютер             shutdown_pc
+отмени выключение             cancel_shutdown
+пауза                         play_pause
+следующее видео               next_video
+переключи вкладку             switch_tab
+найди котиков                 search:котиков
+открой сайт гитхаб            open_url:https://github.com
+создай файл                   create_file:data/note.txt
+создай папку                  create_folder:data/myfolder
+удали файл                    delete_file:data/note.txt
+переименуй файл               rename_file:data/note.txt|data/note_new.txt
+запиши в файл привет          edit_file:data/note.txt|Привет, Sirena!
+яркость 80                    brightness_set:80
+ярче                          brightness_up
+темнее                        brightness_down
+рабочий режим                 mode:open_browser;open_discord;volume_set:60
+запусти макрос крафт          macro:E,CTRL+C,SPACE
+запусти игру                  launch_game:minecraft
+
+4. Запуск приложения
+--------------------
+Из IDE (GigaIDE):
+Запустить класс ru.sfedu.sirena.SirenaClient без аргументов.
+
+Через консоль (собранный JAR):
+java -Xmx4g --enable-native-access=ALL-UNNAMED -jar sirena-1.0-SNAPSHOT-jar-with-dependencies.jar
+
+Запуск с явным провайдером и операцией:
+java -jar sirena-1.0-SNAPSHOT-jar-with-dependencies.jar csv voice
+java -jar sirena-1.0-SNAPSHOT-jar-with-dependencies.jar csv save "открой хром" "open_chrome"
+java -jar sirena-1.0-SNAPSHOT-jar-with-dependencies.jar csv list
+java -jar sirena-1.0-SNAPSHOT-jar-with-dependencies.jar csv execute "сделай скриншот"
+
+Примечание: папка model должна находиться в рабочей директории запуска JAR.
+
+5. Файлы данных и логов
+-----------------------
+data/voice_commands.csv   — база голосовых команд
+data/history.json         — история выполненных операций
+logs/sirena.log           — журнал работы программы
+screenshots/              — сохранённые скриншоты (путь из screenshots.path)

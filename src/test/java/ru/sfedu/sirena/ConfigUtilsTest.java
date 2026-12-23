@@ -1,13 +1,49 @@
 package ru.sfedu.sirena;
 
+import org.junit.After;
 import org.junit.Assert;
+import org.junit.Before;
 import org.junit.Test;
 import ru.sfedu.sirena.utils.ConfigUtils;
+import ru.sfedu.sirena.utils.Constants;
 
+import java.io.File;
+import java.io.FileWriter;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 
 public class ConfigUtilsTest {
+
+    private File tempEmptyYaml;
+    private File tempBrokenXml;
+    private File tempBadMonths;
+
+    @Before
+    public void setUp() throws Exception {
+        System.clearProperty(ConfigUtils.CONFIG_SYS_PROP);
+
+        tempEmptyYaml = File.createTempFile("empty", ".yml");
+        tempBrokenXml = File.createTempFile("broken", ".xml");
+        tempBadMonths = File.createTempFile("bad_months", ".properties");
+
+        try (FileWriter writer = new FileWriter(tempBrokenXml)) {
+            writer.write("<config><planets><planet>Земля");
+        }
+
+        try (FileWriter writer = new FileWriter(tempBadMonths)) {
+            writer.write("months=abc:Январь,1:Февраль,2:Март\n");
+            writer.write("planets=Земля,Марс\n");
+        }
+    }
+
+    @After
+    public void tearDown() {
+        System.clearProperty(ConfigUtils.CONFIG_SYS_PROP);
+        if (tempEmptyYaml != null) tempEmptyYaml.delete();
+        if (tempBrokenXml != null) tempBrokenXml.delete();
+        if (tempBadMonths != null) tempBadMonths.delete();
+    }
 
     @Test
     public void testPropertiesCollections() {
@@ -32,5 +68,74 @@ public class ConfigUtilsTest {
         Map<Integer, String> months = ConfigUtils.getMonthsFromXml("src/main/resources/environment.xml");
         Assert.assertEquals(4, planets.size());
         Assert.assertEquals("Февраль", months.get(2));
+    }
+
+    @Test
+    public void testGetConfigPathDefault() {
+        String path = ConfigUtils.getConfigPath();
+        Assert.assertEquals(Constants.DEFAULT_CONFIG_PATH, path);
+    }
+
+    @Test
+    public void testGetConfigPathFromSystemProperty() {
+        String customPath = "custom_config.properties";
+        System.setProperty(ConfigUtils.CONFIG_SYS_PROP, customPath);
+        Assert.assertEquals(customPath, ConfigUtils.getConfigPath());
+    }
+
+    @Test
+    public void testLoadPropertiesValid() {
+        Properties props = ConfigUtils.loadProperties("src/main/resources/environment.properties");
+        Assert.assertFalse(props.isEmpty());
+        Assert.assertEquals("csv", props.getProperty("db.path"));
+    }
+
+    @Test
+    public void testLoadPropertiesMissingFile() {
+        Properties props = ConfigUtils.loadProperties("src/main/resources/nonexistent.properties");
+        Assert.assertTrue(props.isEmpty());
+    }
+
+    @Test
+    public void testPlanetsMissingFile() {
+        Assert.assertTrue(ConfigUtils.getPlanetsFromProperties("nonexistent.properties").isEmpty());
+        Assert.assertTrue(ConfigUtils.getPlanetsFromYaml("nonexistent.yml").isEmpty());
+        Assert.assertTrue(ConfigUtils.getPlanetsFromXml("nonexistent.xml").isEmpty());
+    }
+
+    @Test
+    public void testMonthsMissingFile() {
+        Assert.assertTrue(ConfigUtils.getMonthsFromProperties("nonexistent.properties").isEmpty());
+        Assert.assertTrue(ConfigUtils.getMonthsFromYaml("nonexistent.yml").isEmpty());
+        Assert.assertTrue(ConfigUtils.getMonthsFromXml("nonexistent.xml").isEmpty());
+    }
+
+    @Test
+    public void testEmptyYamlReturnsEmpty() {
+        Assert.assertTrue(ConfigUtils.getPlanetsFromYaml(tempEmptyYaml.getAbsolutePath()).isEmpty());
+        Assert.assertTrue(ConfigUtils.getMonthsFromYaml(tempEmptyYaml.getAbsolutePath()).isEmpty());
+    }
+
+    @Test
+    public void testBrokenXmlReturnsEmpty() {
+        Assert.assertTrue(ConfigUtils.getPlanetsFromXml(tempBrokenXml.getAbsolutePath()).isEmpty());
+        Assert.assertTrue(ConfigUtils.getMonthsFromXml(tempBrokenXml.getAbsolutePath()).isEmpty());
+    }
+
+    @Test
+    public void testMalformedMonthsFiltered() {
+        Map<Integer, String> months = ConfigUtils.getMonthsFromProperties(tempBadMonths.getAbsolutePath());
+        Assert.assertNull(months.get(0));
+        Assert.assertEquals("Февраль", months.get(1));
+        Assert.assertEquals("Март", months.get(2));
+        Assert.assertEquals(2, months.size());
+    }
+
+    @Test
+    public void testPlanetsFromBadPropertiesStillReadsValid() {
+        List<String> planets = ConfigUtils.getPlanetsFromProperties(tempBadMonths.getAbsolutePath());
+        Assert.assertEquals(2, planets.size());
+        Assert.assertTrue(planets.contains("Земля"));
+        Assert.assertTrue(planets.contains("Марс"));
     }
 }

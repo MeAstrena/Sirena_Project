@@ -55,6 +55,7 @@ public class ConfigUtils {
                 .map(String::trim)
                 .filter(s -> s.contains(":"))
                 .map(s -> s.split(":", 2))
+                .filter(arr -> arr.length == 2 && arr[0].trim().matches("\\d+"))
                 .collect(Collectors.toMap(
                         arr -> Integer.parseInt(arr[0].trim()),
                         arr -> arr[1].trim(),
@@ -110,7 +111,13 @@ public class ConfigUtils {
                 if (inMonths) {
                     if (trimmed.contains(":")) {
                         String[] parts = trimmed.split(":", 2);
-                        result.put(Integer.parseInt(parts[0].trim()), parts[1].trim());
+                        try {
+                            if (parts[0].trim().matches("\\d+")) {
+                                result.put(Integer.parseInt(parts[0].trim()), parts[1].trim());
+                            }
+                        } catch (Exception ignored) {
+                            log.warn("Некорректная строка месяца в YAML: {}", trimmed);
+                        }
                     } else if (!trimmed.isEmpty() && !Character.isDigit(trimmed.charAt(0))) {
                         inMonths = false;
                     }
@@ -144,7 +151,7 @@ public class ConfigUtils {
             for (int i = 0; i < nodes.getLength(); i++) {
                 Element el = (Element) nodes.item(i);
                 String idStr = el.getAttribute("id");
-                if (!idStr.isEmpty()) {
+                if (!idStr.isEmpty() && idStr.matches("\\d+")) {
                     result.put(Integer.parseInt(idStr), el.getTextContent().trim());
                 }
             }

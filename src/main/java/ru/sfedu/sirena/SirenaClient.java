@@ -13,9 +13,11 @@ import ru.sfedu.sirena.service.CommandExecutor;
 import ru.sfedu.sirena.service.SpeechRecognizer;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
+@SuppressWarnings("SpellCheckingInspection")
 public class SirenaClient {
     private static final Logger log = LogManager.getLogger(SirenaClient.class);
     private final IDataProvider provider;
@@ -121,7 +123,9 @@ public class SirenaClient {
      * @return список сущностей
      */
     public List<BaseEntity> getAllRecords() {
-        return provider.getAllRecords().stream().collect(Collectors.toList());
+        return provider.getAllRecords().stream()
+                .filter(Objects::nonNull)
+                .collect(Collectors.toList());
     }
 
     /**
@@ -163,8 +167,8 @@ public class SirenaClient {
      */
     public void startVoiceLoop() {
         SpeechRecognizer recognizer = new SpeechRecognizer();
-        log.info("Ассистент SIRENA запущен. Ожидание голосовой команды...");
-        while (true) {
+        log.info("SIRENA ассистент запущен. Ожидание голосовой команды...");
+        while (!Thread.currentThread().isInterrupted()) {
             String spokenText = recognizer.listenOnce();
             if (spokenText != null && !spokenText.isEmpty()) {
                 executeVoicePhrase(spokenText);
@@ -178,7 +182,7 @@ public class SirenaClient {
      */
     public static void main(String[] args) {
         if (args.length == 0) {
-            log.error("Использование: <csv|xml|jdbc> <save|saveMacro|saveReminder|find|delete|list|execute> [data]");
+            log.error("Использование: <csv|xml|jdbc> <save|saveMacro|saveReminder|find|delete|list|execute|voice> [data]");
             return;
         }
         String providerType = args[0];

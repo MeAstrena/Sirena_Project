@@ -121,30 +121,35 @@ public class AppFinder {
     }
 
     public void savePathToConfig(String key, String value) {
-        Properties props = new Properties();
-        File configFile = resolveConfigFile();
-
         try {
+            File configFile = resolveConfigFile();
+            String cleanValue = value.replace("\\", "/").trim();
+            List<String> lines = new ArrayList<>();
+            boolean updated = false;
+
             if (configFile.exists()) {
-                try (FileInputStream fis = new FileInputStream(configFile);
-                     InputStreamReader reader = new InputStreamReader(fis, StandardCharsets.UTF_8)) {
-                    props.load(reader);
+                lines = Files.readAllLines(configFile.toPath(), StandardCharsets.UTF_8);
+                for (int i = 0; i < lines.size(); i++) {
+                    String line = lines.get(i).trim();
+                    if (line.startsWith(key + "=")) {
+                        lines.set(i, key + "=" + cleanValue);
+                        updated = true;
+                        break;
+                    }
                 }
             }
 
-            props.setProperty(key, value);
-            File parent = configFile.getParentFile();
-            if (parent != null && !parent.exists()) {
-                parent.mkdirs();
+            if (!updated) {
+                lines.add(key + "=" + cleanValue);
             }
 
-            try (FileOutputStream fos = new FileOutputStream(configFile);
-                 OutputStreamWriter writer = new OutputStreamWriter(fos, StandardCharsets.UTF_8)) {
-                props.store(writer, "Updated by SIRENA AppFinder");
+            if (configFile.getParentFile() != null) {
+                Files.createDirectories(configFile.getParentFile().toPath());
             }
-            log.info("Путь сохранен в конфигурацию: {} = {}", key, value);
+            Files.write(configFile.toPath(), lines, StandardCharsets.UTF_8);
+            log.info("Путь сохранён в конфиг: {} = {}", key, cleanValue);
         } catch (Exception e) {
-            log.error("Не удалось сохранить путь в файл конфигурации", e);
+            log.error("Не удалось сохранить путь в конфиг", e);
         }
     }
 

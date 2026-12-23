@@ -1,223 +1,809 @@
 package ru.sfedu.sirena.service;
 
-import com.sun.jna.Native;
-import com.sun.jna.Pointer;
-import com.sun.jna.platform.win32.User32;
-import com.sun.jna.platform.win32.WinDef.HWND;
-import com.sun.jna.ptr.IntByReference;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import ru.sfedu.sirena.utils.Constants;
+import ru.sfedu.sirena.utils.ConfigUtils;
+
 import java.awt.Desktop;
-import java.net.URI;
-import javax.imageio.ImageIO;
 import java.awt.Rectangle;
 import java.awt.Robot;
 import java.awt.Toolkit;
+import java.awt.event.KeyEvent;
 import java.awt.image.BufferedImage;
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.InputStream;
-import java.io.InputStreamReader;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.util.Base64;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Properties;
-import java.util.Set;
-import java.util.stream.Collectors;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import javax.imageio.ImageIO;
 
 public class CommandExecutor {
     private static final Logger log = LogManager.getLogger(CommandExecutor.class);
+    private static final DateTimeFormatter SCREENSHOT_FORMAT =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss-SSS");
     private final AppFinder appFinder = new AppFinder();
+    private final ExecutorService ttsExecutor = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "sirena-tts");
+        t.setDaemon(true);
+        return t;
+    });
+    private final AtomicBoolean speaking = new AtomicBoolean(false);
+
+    public boolean isSpeaking() {
+        return speaking.get();
+    }
 
     public void execute(String actionPayload) {
-        if (actionPayload == null || actionPayload.isBlank()) {
-            log.warn("Передана пустая команда для выполнения");
+        if (actionPayload == null || actionPayload.trim().isEmpty()) {
+            log.warn("Пустое действие");
             return;
         }
-
-        String commandKey = actionPayload.trim().toLowerCase();
-        log.info("Выполнение системной команды: {}", commandKey);
+        String action = actionPayload.trim();
+        String lower = action.toLowerCase(Locale.ROOT);
+        log.info("Выполнение команды: {}", action);
 
         try {
-            if (commandKey.equals("screenshot")) {
-                takeScreenshot();
+            if (lower.startsWith("mode:")) {
+                executeMode(action.substring("mode:".length()));
+                return;
+            }
+            if (lower.startsWith("macro:")) {
+                pressKeySequence(action.substring("macro:".length()));
+                return;
+            }
+            if (lower.startsWith("game_keys:")) {
+                pressKeySequence(action.substring("game_keys:".length()));
+                return;
+            }
+            if (lower.startsWith("launch_game:")) {
+                openApplication(action.substring("launch_game:".length()).trim());
+                return;
+            }
+            if (lower.startsWith("create_file:")) {
+                createFile(action.substring("create_file:".length()).trim());
+                return;
+            }
+            if (lower.startsWith("create_folder:")) {
+                createFolder(action.substring("create_folder:".length()).trim());
+                return;
+            }
+            if (lower.startsWith("delete_file:")) {
+                deleteFile(action.substring("delete_file:".length()).trim());
+                return;
+            }
+            if (lower.startsWith("rename_file:")) {
+                renameFile(action.substring("rename_file:".length()).trim());
+                return;
+            }
+            if (lower.startsWith("edit_file:")) {
+                editFile(action.substring("edit_file:".length()).trim());
+                return;
+            }
+            if (lower.startsWith("search:")) {
+                searchInBrowser(action.substring("search:".length()).trim());
+                return;
+            }
+            if (lower.startsWith("open_url:")) {
+                openUrl(action.substring("open_url:".length()).trim());
+                return;
+            }
+            if (lower.startsWith("brightness_set:")) {
+                setBrightness(parseIntSafe(action.substring("brightness_set:".length()), 50));
+                return;
+            }
+            if (lower.startsWith("volume_set:")) {
+                setVolume(parseIntSafe(action.substring("volume_set:".length()), 50));
+                return;
+            }
+            if (lower.startsWith("minimize_")) {
+                minimizeApplication(action.substring("minimize_".length()).trim());
+                return;
+            }
+            if (lower.startsWith("close_")) {
+                closeApplication(action.substring("close_".length()).trim());
                 return;
             }
 
-            if (commandKey.startsWith("open_")) {
-                handleAppAction(commandKey.substring(5), "open");
-                return;
+            switch (lower) {
+                case "open_browser":
+                    openUrl("https://ya.ru");
+                    break;
+                case "open_youtube":
+                    openUrl("https://www.youtube.com");
+                    break;
+                case "open_calculator":
+                    runCommand(new String[]{"calc"});
+                    speak("Калькулятор открыт");
+                    break;
+                case "screenshot":
+                    takeScreenshot();
+                    break;
+                case "time":
+                case "say_time":
+                    sayCurrentTime();
+                    break;
+                case "weather":
+                    sayWeather();
+                    break;
+                case "volume_up":
+                    sendVirtualKey(0xAF, "Громкость увеличена");
+                    break;
+                case "volume_down":
+                    sendVirtualKey(0xAE, "Громкость уменьшена");
+                    break;
+                case "mute":
+                    sendVirtualKey(0xAD, "Звук выключен");
+                    break;
+                case "brightness_up":
+                    adjustBrightness(10);
+                    break;
+                case "brightness_down":
+                    adjustBrightness(-10);
+                    break;
+                case "play_pause":
+                case "pause_video":
+                    sendVirtualKey(0xB3, "Пауза или воспроизведение");
+                    break;
+                case "next_video":
+                    switchVideoNext();
+                    break;
+                case "switch_tab":
+                    switchBrowserTab();
+                    break;
+                case "shutdown_pc":
+                    speak("Компьютер будет выключен через десять секунд");
+                    runCommand(new String[]{"shutdown", "/s", "/t", "10"});
+                    break;
+                case "cancel_shutdown":
+                    runCommand(new String[]{"shutdown", "/a"});
+                    speak("Выключение отменено");
+                    break;
+                case "minimize":
+                    speak("Сворачиваю окна");
+                    runPowerShell("(New-Object -ComObject Shell.Application).MinimizeAll()");
+                    break;
+                case "close":
+                    pressKeyCombo(KeyEvent.VK_ALT, KeyEvent.VK_F4);
+                    break;
+                default:
+                    if (lower.startsWith("open_")) {
+                        openApplication(action.substring("open_".length()).trim());
+                    } else {
+                        log.warn("Команда '{}' не распознана системой", actionPayload);
+                        speak("Команда не распознана");
+                    }
+                    break;
             }
-
-            if (commandKey.startsWith("minimize_")) {
-                handleAppAction(commandKey.substring(9), "minimize");
-                return;
-            }
-
-            if (commandKey.startsWith("close_")) {
-                handleAppAction(commandKey.substring(6), "close");
-                return;
-            }
-
-            log.warn("Команда '{}' не распознана системой", commandKey);
         } catch (Exception e) {
-            log.error("Ошибка при выполнении системной команды '{}'", commandKey, e);
+            log.error("Ошибка выполнения команды '{}'", actionPayload, e);
         }
     }
 
-    private void handleAppAction(String appAlias, String action) throws Exception {
-        String appPath = resolveAppPath(appAlias);
-        if (appPath == null || appPath.isBlank()) {
-            log.error("Не удалось найти приложение '{}' на компьютере", appAlias);
+    public void executeMode(String chain) {
+        if (chain == null || chain.trim().isEmpty()) return;
+        for (String part : chain.split(";")) {
+            if (!part.trim().isEmpty()) {
+                execute(part.trim());
+            }
+        }
+    }
+
+    public void openApplication(String alias) {
+        if (alias == null || alias.trim().isEmpty()) return;
+
+        String cleanAlias = alias.trim().toLowerCase(Locale.ROOT);
+        if (cleanAlias.startsWith("open_")) {
+            cleanAlias = cleanAlias.substring("open_".length());
+        }
+
+        if ("browser".equals(cleanAlias)) {
+            openUrl("https://ya.ru");
+            speak("Открываю браузер");
+            return;
+        }
+        if ("youtube".equals(cleanAlias)) {
+            openUrl("https://www.youtube.com");
+            speak("Открываю ютуб");
+            return;
+        }
+        if ("calculator".equals(cleanAlias) || "calc".equals(cleanAlias)) {
+            runCommand(new String[]{"calc"});
+            speak("Калькулятор открыт");
+            return;
+        }
+        if ("discord".equals(cleanAlias) || "дискорд".equals(cleanAlias) || "скотт".equals(cleanAlias)) {
+            restoreOrLaunchProtocol("Discord", "discord://");
+            return;
+        }
+        if ("telegram".equals(cleanAlias) || "телеграм".equals(cleanAlias)) {
+            restoreOrLaunchProtocol("Telegram", "tg://");
             return;
         }
 
-        File appFile = new File(appPath);
-        String exeName = appFile.getName();
-        Set<Long> pids = getRunningPids(exeName);
-        boolean running = !pids.isEmpty();
+        String procName = resolveProcessName(cleanAlias);
+        Properties props = ConfigUtils.loadProperties(ConfigUtils.getConfigPath());
+        String exePath = props.getProperty("open_" + cleanAlias);
 
-        switch (action) {
-            case "open":
-                if (running) {
-                    changeWindowStateByPids(pids, true);
-                    log.info("Приложение '{}' уже запущено — окно развернуто", exeName);
-                } else if (appFile.exists()) {
-                    new ProcessBuilder(appFile.getAbsolutePath()).start();
-                    log.info("Приложение успешно запущено: {}", appPath);
-                } else {
-                    log.error("Файл приложения не найден по пути: {}", appPath);
-                }
-                break;
+        if (exePath == null || exePath.trim().isEmpty()) {
+            Optional<String> found = appFinder.findAndSaveApp(cleanAlias);
+            if (found.isPresent()) {
+                exePath = found.get();
+            }
+        }
 
-            case "minimize":
-                if (running) {
-                    changeWindowStateByPids(pids, false);
-                    log.info("Приложение '{}' свернуто", exeName);
-                } else {
-                    log.warn("Приложение '{}' не запущено, сворачивать нечего", exeName);
-                }
-                break;
-            case "open_discord":
-                try {
-                    // Открываем Discord через его протокол
-                    Desktop.getDesktop().browse(new URI("discord://"));
-                    log.info("Discord успешно открыт через протокол");
-                } catch (Exception ex) {
-                    log.error("Не удалось открыть Discord", ex);
-                }
-                break;
-            case "close":
-                if (running) {
-                    ProcessHandle.allProcesses()
-                            .filter(ph -> pids.contains(ph.pid()))
-                            .forEach(ProcessHandle::destroy);
-                    log.info("Приложение '{}' закрыто", exeName);
-                } else {
-                    log.warn("Приложение '{}' не запущено", exeName);
-                }
-                break;
+        if (procName != null && isProcessRunning(procName)) {
+            if (restoreWindow(procName)) {
+                log.info("Окно '{}' развёрнуто", cleanAlias);
+                speak("Разворачиваю " + cleanAlias);
+                return;
+            }
+        }
+
+        if (exePath != null && !exePath.trim().isEmpty()) {
+            launchPath(exePath);
+            log.info("Запущено приложение: {}", cleanAlias);
+            speak("Открываю " + cleanAlias);
+        } else {
+            log.warn("Не удалось найти путь для '{}'", cleanAlias);
+            speak("Приложение " + cleanAlias + " не найдено");
         }
     }
 
-    private String resolveAppPath(String appAlias) {
-        String configKey = "open_" + appAlias;
-        String appPath = getPathFromConfig(configKey);
-
-        if (appPath != null && !appPath.isBlank() && new File(appPath).exists()) {
-            return appPath;
+    private void restoreOrLaunchProtocol(String processName, String protocolUrl) {
+        if (isProcessRunning(processName)) {
+            if (restoreWindow(processName)) {
+                log.info("Приложение {} развёрнуто из окна", processName);
+                speak("Разворачиваю " + processName);
+                return;
+            }
         }
-
-        Optional<String> foundPath = appFinder.findAndSaveApp(appAlias);
-        return foundPath.orElse(null);
+        openUrl(protocolUrl);
+        log.info("Открыто через протокол: {}", protocolUrl);
+        speak("Открываю " + processName);
     }
 
-    private String getPathFromConfig(String key) {
-        Properties props = new Properties();
-        String externalPath = System.getProperty(Constants.CONFIG_SYS_PROP);
+    private boolean isProcessRunning(String processName) {
+        String ps = "$p = Get-Process -Name '" + escapePs(processName) +
+                "' -ErrorAction SilentlyContinue; if ($p) { Write-Output 'YES' } else { Write-Output 'NO' }";
+        String res = runPowerShellWithOutput(ps);
+        return res.contains("YES");
+    }
 
+    private boolean restoreWindow(String processName) {
+        String ps = "$p = Get-Process -Name '" + escapePs(processName) + "' -ErrorAction SilentlyContinue | " +
+                "Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1\n" +
+                "if ($p) {\n" +
+                "  Add-Type @\"\n" +
+                "using System;\n" +
+                "using System.Runtime.InteropServices;\n" +
+                "public class WinApiRestore {\n" +
+                "  [DllImport(\"user32.dll\")] public static extern bool ShowWindowAsync(IntPtr hWnd, int nCmdShow);\n" +
+                "  [DllImport(\"user32.dll\")] public static extern bool SetForegroundWindow(IntPtr hWnd);\n" +
+                "}\n" +
+                "\"@\n" +
+                "  [WinApiRestore]::ShowWindowAsync($p.MainWindowHandle, 9) | Out-Null\n" +
+                "  [WinApiRestore]::SetForegroundWindow($p.MainWindowHandle) | Out-Null\n" +
+                "  Write-Output 'RESTORED'\n" +
+                "}\n";
+        String res = runPowerShellWithOutput(ps);
+        return res.contains("RESTORED");
+    }
+
+    private void minimizeApplication(String alias) {
+        String processName = resolveProcessName(alias);
+        if (processName == null || processName.isEmpty()) {
+            log.warn("Неизвестное приложение для сворачивания: {}", alias);
+            return;
+        }
+        String ps = "Add-Type @\"\n" +
+                "using System;\n" +
+                "using System.Runtime.InteropServices;\n" +
+                "public class WinApiMinimize {\n" +
+                "  [DllImport(\"user32.dll\")] public static extern bool ShowWindowAsync(IntPtr hWnd, int nCmdShow);\n" +
+                "}\n" +
+                "\"@\n" +
+                "Get-Process -Name '" + escapePs(processName) + "' -ErrorAction SilentlyContinue | " +
+                "Where-Object { $_.MainWindowHandle -ne 0 } | " +
+                "ForEach-Object { [WinApiMinimize]::ShowWindowAsync($_.MainWindowHandle, 6) | Out-Null }\n";
+        runPowerShell(ps);
+        log.info("Свернуто приложение: {}", alias);
+        speak("Сворачиваю " + alias);
+    }
+
+    private void closeApplication(String alias) {
+        String processName = resolveProcessName(alias);
+        if (processName == null || processName.isEmpty()) {
+            log.warn("Неизвестное приложение для закрытия: {}", alias);
+            return;
+        }
+        String ps = "Get-Process -Name '" + escapePs(processName) + "' -ErrorAction SilentlyContinue | " +
+                "ForEach-Object { try { $_.CloseMainWindow() | Out-Null } catch {} }\n" +
+                "Start-Sleep -Milliseconds 500\n" +
+                "Get-Process -Name '" + escapePs(processName) + "' -ErrorAction SilentlyContinue | " +
+                "Stop-Process -Force -ErrorAction SilentlyContinue\n";
+        runPowerShell(ps);
+        log.info("Закрыто приложение: {}", alias);
+        speak("Закрываю " + alias);
+    }
+
+    private String resolveProcessName(String alias) {
+        if (alias == null) return null;
+        String a = alias.trim().toLowerCase(Locale.ROOT);
+        if (a.startsWith("open_")) a = a.substring(5);
+        if (a.startsWith("minimize_")) a = a.substring(9);
+        if (a.startsWith("close_")) a = a.substring(6);
+
+        switch (a) {
+            case "chrome":
+            case "хром":
+                return "chrome";
+            case "opera":
+            case "опера":
+                return "opera";
+            case "edge":
+            case "эдж":
+                return "msedge";
+            case "yandex":
+            case "яндекс":
+                return "browser";
+            case "firefox":
+            case "файрфокс":
+                return "firefox";
+            case "discord":
+            case "дискорд":
+            case "скотт":
+                return "Discord";
+            case "telegram":
+            case "телеграм":
+                return "Telegram";
+            case "notepad":
+            case "блокнот":
+                return "notepad";
+            default:
+                return a;
+        }
+    }
+
+    private void launchPath(String path) {
         try {
-            if (externalPath != null && !externalPath.isBlank()) {
-                try (InputStream is = new FileInputStream(externalPath);
-                     InputStreamReader reader = new InputStreamReader(is, StandardCharsets.UTF_8)) {
-                    props.load(reader);
-                    return props.getProperty(key);
-                }
+            if (path.startsWith("http://") || path.startsWith("https://") || path.contains("://")) {
+                openUrl(path);
+                return;
             }
+            runCommand(new String[]{"cmd", "/c", "start", "", path});
+            log.info("Запущено приложение: {}", path);
+        } catch (Exception e) {
+            log.error("Не удалось запустить: {}", path, e);
+        }
+    }
 
-            File srcConfig = new File("src/main/resources/" + Constants.DEFAULT_CONFIG_PATH);
-            if (srcConfig.exists()) {
-                try (InputStream is = new FileInputStream(srcConfig);
-                     InputStreamReader reader = new InputStreamReader(is, StandardCharsets.UTF_8)) {
-                    props.load(reader);
-                    return props.getProperty(key);
-                }
+    private void createFile(String pathStr) {
+        try {
+            Path path = Paths.get(pathStr);
+            if (path.getParent() != null) {
+                Files.createDirectories(path.getParent());
             }
-
-            File localFile = new File(Constants.DEFAULT_CONFIG_PATH);
-            if (localFile.exists()) {
-                try (InputStream is = new FileInputStream(localFile);
-                     InputStreamReader reader = new InputStreamReader(is, StandardCharsets.UTF_8)) {
-                    props.load(reader);
-                    return props.getProperty(key);
-                }
+            if (!Files.exists(path)) {
+                Files.createFile(path);
             }
+            log.info("Файл создан: {}", pathStr);
+            speak("Файл создан");
+        } catch (Exception e) {
+            log.error("Ошибка создания файла: {}", pathStr, e);
+        }
+    }
 
-            try (InputStream is = getClass().getClassLoader().getResourceAsStream(Constants.DEFAULT_CONFIG_PATH)) {
-                if (is != null) {
-                    try (InputStreamReader reader = new InputStreamReader(is, StandardCharsets.UTF_8)) {
-                        props.load(reader);
-                        return props.getProperty(key);
+    private void createFolder(String pathStr) {
+        try {
+            Files.createDirectories(Paths.get(pathStr));
+            log.info("Папка создана: {}", pathStr);
+            speak("Папка создана");
+        } catch (Exception e) {
+            log.error("Ошибка создания папки: {}", pathStr, e);
+        }
+    }
+
+    private void deleteFile(String pathStr) {
+        try {
+            boolean deleted = Files.deleteIfExists(Paths.get(pathStr));
+            log.info("Удаление файла {}: {}", pathStr, deleted);
+            speak(deleted ? "Файл удалён" : "Файл не найден");
+        } catch (Exception e) {
+            log.error("Ошибка удаления файла: {}", pathStr, e);
+        }
+    }
+
+    private void renameFile(String params) {
+        try {
+            String[] parts = params.split("\\|", 2);
+            if (parts.length < 2) {
+                log.warn("Для переименования укажите: старое|новое");
+                return;
+            }
+            Files.move(Paths.get(parts[0].trim()), Paths.get(parts[1].trim()), StandardCopyOption.REPLACE_EXISTING);
+            log.info("Файл переименован: {} -> {}", parts[0], parts[1]);
+            speak("Файл переименован");
+        } catch (Exception e) {
+            log.error("Ошибка переименования: {}", params, e);
+        }
+    }
+
+    private void editFile(String params) {
+        try {
+            String[] parts = params.split("\\|", 2);
+            if (parts.length < 2) {
+                log.warn("Для записи укажите: путь|текст");
+                return;
+            }
+            Path path = Paths.get(parts[0].trim());
+            if (path.getParent() != null) {
+                Files.createDirectories(path.getParent());
+            }
+            Files.writeString(path, parts[1] + System.lineSeparator(), StandardCharsets.UTF_8,
+                    StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+            log.info("Файл отредактирован: {}", path);
+            speak("Текст записан в файл");
+        } catch (Exception e) {
+            log.error("Ошибка редактирования файла: {}", params, e);
+        }
+    }
+
+    private void searchInBrowser(String query) {
+        try {
+            String encoded = URLEncoder.encode(query, StandardCharsets.UTF_8);
+            openUrl("https://yandex.ru/search/?text=" + encoded);
+            speak("Ищу в интернете");
+        } catch (Exception e) {
+            log.error("Ошибка поиска: {}", query, e);
+        }
+    }
+
+    public void openUrl(String url) {
+        try {
+            if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
+                Desktop.getDesktop().browse(new URI(url));
+            } else {
+                runCommand(new String[]{"rundll32", "url.dll,FileProtocolHandler", url});
+            }
+            log.info("Открыт URL: {}", url);
+        } catch (Exception e) {
+            log.error("Ошибка открытия URL: {}", url, e);
+        }
+    }
+
+    private void takeScreenshot() {
+        try {
+            Properties props = ConfigUtils.loadProperties(ConfigUtils.getConfigPath());
+            String dirPath = props.getProperty("screenshots.path", "screenshots").trim();
+            if (dirPath.isEmpty() || dirPath.contains("?")) {
+                dirPath = "screenshots";
+            }
+            dirPath = dirPath.replace("\\", "/");
+            Path dir = Paths.get(dirPath);
+            Files.createDirectories(dir);
+
+            String timestamp = LocalDateTime.now().format(SCREENSHOT_FORMAT);
+            Path filePath = dir.resolve("screenshot_" + timestamp + ".png");
+
+            Robot robot = new Robot();
+            BufferedImage screen = robot.createScreenCapture(
+                    new Rectangle(Toolkit.getDefaultToolkit().getScreenSize()));
+            ImageIO.write(screen, "png", filePath.toFile());
+
+            log.info("Скриншот сохранён: {}", filePath.toAbsolutePath());
+            speak("Скриншот сохранён");
+        } catch (Exception e) {
+            log.error("Ошибка создания скриншота", e);
+        }
+    }
+
+    private void sayCurrentTime() {
+        String time = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"));
+        log.info("Текущее время: {}", time);
+        speak("Сейчас " + time);
+    }
+
+    private void switchBrowserTab() {
+        try {
+            Robot robot = new Robot();
+            robot.keyPress(KeyEvent.VK_CONTROL);
+            robot.keyPress(KeyEvent.VK_TAB);
+            robot.keyRelease(KeyEvent.VK_TAB);
+            robot.keyRelease(KeyEvent.VK_CONTROL);
+            log.info("Переключена вкладка браузера");
+        } catch (Exception e) {
+            log.error("Ошибка переключения вкладки", e);
+        }
+    }
+
+    private void switchVideoNext() {
+        try {
+            Robot robot = new Robot();
+            robot.keyPress(KeyEvent.VK_SHIFT);
+            robot.keyPress(KeyEvent.VK_N);
+            robot.keyRelease(KeyEvent.VK_N);
+            robot.keyRelease(KeyEvent.VK_SHIFT);
+            log.info("Переключение на следующее видео (Shift+N)");
+        } catch (Exception e) {
+            log.error("Ошибка переключения видео", e);
+        }
+    }
+
+    private void pressKeyCombo(int... keyCodes) {
+        try {
+            Robot robot = new Robot();
+            for (int code : keyCodes) {
+                robot.keyPress(code);
+            }
+            for (int i = keyCodes.length - 1; i >= 0; i--) {
+                robot.keyRelease(keyCodes[i]);
+            }
+        } catch (Exception e) {
+            log.error("Ошибка эмуляции клавиш", e);
+        }
+    }
+
+    public void pressKeySequence(String sequence) {
+        if (sequence == null || sequence.trim().isEmpty()) return;
+        try {
+            Robot robot = new Robot();
+            for (String token : sequence.split(",")) {
+                String trimmed = token.trim();
+                if (trimmed.isEmpty()) continue;
+                String[] combo = trimmed.split("\\+");
+                int[] codes = new int[combo.length];
+                for (int i = 0; i < combo.length; i++) {
+                    codes[i] = resolveKeyCode(combo[i].trim());
+                }
+                for (int code : codes) {
+                    if (code > 0) robot.keyPress(code);
+                }
+                for (int i = codes.length - 1; i >= 0; i--) {
+                    if (codes[i] > 0) robot.keyRelease(codes[i]);
+                }
+                Thread.sleep(60);
+            }
+            log.info("Выполнена последовательность клавиш: {}", sequence);
+        } catch (Exception e) {
+            log.error("Ошибка выполнения макроса клавиш: {}", sequence, e);
+        }
+    }
+
+    private int resolveKeyCode(String key) {
+        String k = key.toUpperCase(Locale.ROOT);
+        switch (k) {
+            case "CTRL": return KeyEvent.VK_CONTROL;
+            case "ALT": return KeyEvent.VK_ALT;
+            case "SHIFT": return KeyEvent.VK_SHIFT;
+            case "SPACE": return KeyEvent.VK_SPACE;
+            case "ENTER": return KeyEvent.VK_ENTER;
+            case "TAB": return KeyEvent.VK_TAB;
+            case "ESC":
+            case "ESCAPE": return KeyEvent.VK_ESCAPE;
+            case "UP": return KeyEvent.VK_UP;
+            case "DOWN": return KeyEvent.VK_DOWN;
+            case "LEFT": return KeyEvent.VK_LEFT;
+            case "RIGHT": return KeyEvent.VK_RIGHT;
+            default:
+                if (k.length() == 1) {
+                    return KeyEvent.getExtendedKeyCodeForChar(k.charAt(0));
+                }
+                if (k.startsWith("F") && k.length() <= 3) {
+                    try {
+                        int n = Integer.parseInt(k.substring(1));
+                        return KeyEvent.VK_F1 + (n - 1);
+                    } catch (Exception ignored) {
+                        return -1;
                     }
                 }
-            }
-        } catch (Exception e) {
-            log.error("Ошибка чтения файла конфигурации", e);
+                return -1;
         }
-        return null;
     }
 
-    private Set<Long> getRunningPids(String exeName) {
-        String target = exeName.toLowerCase();
-        return ProcessHandle.allProcesses()
-                .filter(ph -> {
-                    String cmd = ph.info().command().orElse("").toLowerCase();
-                    return cmd.endsWith("\\" + target) || cmd.equals(target);
-                })
-                .map(ProcessHandle::pid)
-                .collect(Collectors.toSet());
+    private void sendVirtualKey(int vk, String message) {
+        String script = "Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; " +
+                "public class KeySender { [DllImport(\"user32.dll\")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo); }'; " +
+                "[KeySender]::keybd_event(" + vk + ",0,0,[UIntPtr]::Zero); " +
+                "[KeySender]::keybd_event(" + vk + ",0,2,[UIntPtr]::Zero)";
+        runPowerShell(script);
+        log.info(message);
+        speak(message);
     }
 
-    private void changeWindowStateByPids(Set<Long> targetPids, boolean restore) {
-        User32 user32 = User32.INSTANCE;
+    private void setVolume(int level) {
+        int clamped = Math.max(0, Math.min(100, level));
+        String script = "$wsh = New-Object -ComObject WScript.Shell; 1..50 | ForEach-Object { $wsh.SendKeys([char]174) }; " +
+                "1.." + clamped + " | ForEach-Object { $wsh.SendKeys([char]175) }";
+        runPowerShell(script);
+        log.info("Громкость установлена на {}%", clamped);
+        speak("Громкость установлена на " + clamped + " процентов");
+    }
 
-        user32.EnumWindows((HWND hWnd, Pointer data) -> {
-            IntByReference windowPid = new IntByReference();
-            user32.GetWindowThreadProcessId(hWnd, windowPid);
+    private void adjustBrightness(int delta) {
+        String getScript = "(Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightness).CurrentBrightness";
+        String currentStr = runPowerShellWithOutput(getScript);
+        int current = parseIntSafe(currentStr, 50);
+        setBrightness(Math.max(0, Math.min(100, current + delta)));
+    }
 
-            if (targetPids.contains((long) windowPid.getValue()) && user32.IsWindowVisible(hWnd)) {
-                char[] titleBuffer = new char[512];
-                user32.GetWindowText(hWnd, titleBuffer, 512);
-                String title = Native.toString(titleBuffer);
+    private void setBrightness(int level) {
+        int clamped = Math.max(0, Math.min(100, level));
+        String script = "(Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods).WmiSetBrightness(1, " + clamped + ")";
+        runPowerShell(script);
+        log.info("Яркость установлена на {}%", clamped);
+        speak("Яркость " + clamped + " процентов");
+    }
 
-                if (!title.isBlank()) {
-                    if (restore) {
-                        user32.ShowWindow(hWnd, User32.SW_RESTORE);
-                        user32.SetForegroundWindow(hWnd);
-                    } else user32.ShowWindow(hWnd, User32.SW_MINIMIZE);
+    public void speak(String text) {
+        if (text == null || text.trim().isEmpty()) return;
+        speaking.set(true);
+        ttsExecutor.submit(() -> {
+            try {
+                String escaped = text.replace("'", "''");
+                String script = "Add-Type -AssemblyName System.Speech; " +
+                        "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; " +
+                        "$s.Speak('" + escaped + "')";
+                runPowerShell(script);
+            } catch (Exception e) {
+                log.error("Ошибка озвучки", e);
+            } finally {
+                try {
+                    Thread.sleep(500);
+                } catch (InterruptedException ignored) {
                 }
+                speaking.set(false);
             }
-            return true;
-        }, null);
+        });
     }
 
-    private void takeScreenshot() throws Exception {
-        Robot robot = new Robot();
-        BufferedImage screen = robot.createScreenCapture(
-                new Rectangle(Toolkit.getDefaultToolkit().getScreenSize())
-        );
-        File outputFile = new File("screenshot.png");
-        ImageIO.write(screen, "png", outputFile);
-        log.info("Скриншот сохранен в файл: {}", outputFile.getAbsolutePath());
+    private void runCommand(String[] command) {
+        try {
+            ProcessBuilder pb = new ProcessBuilder(command);
+            pb.redirectErrorStream(true);
+            Process process = pb.start();
+            process.waitFor(5, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            log.error("Ошибка запуска процесса", e);
+        }
+    }
+
+    private String runPowerShellWithOutput(String script) {
+        try {
+            String encoded = encodePowerShell(script);
+            Process process = new ProcessBuilder("powershell", "-NoProfile", "-EncodedCommand", encoded)
+                    .redirectErrorStream(true)
+                    .start();
+            String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            process.waitFor(5, TimeUnit.SECONDS);
+            return output.trim();
+        } catch (Exception e) {
+            log.error("Ошибка выполнения PowerShell", e);
+            return "";
+        }
+    }
+
+    private void runPowerShell(String script) {
+        try {
+            String encoded = encodePowerShell(script);
+            Process process = new ProcessBuilder("powershell", "-NoProfile", "-EncodedCommand", encoded)
+                    .redirectErrorStream(true)
+                    .start();
+            process.waitFor(10, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            log.error("Ошибка выполнения PowerShell", e);
+        }
+    }
+
+    private String encodePowerShell(String script) {
+        byte[] utf16le = script.getBytes(StandardCharsets.UTF_16LE);
+        return Base64.getEncoder().encodeToString(utf16le);
+    }
+
+    private int parseIntSafe(String str, int fallback) {
+        try {
+            return Integer.parseInt(str.trim());
+        } catch (Exception e) {
+            return fallback;
+        }
+    }
+
+    private String escapePs(String s) {
+        return s == null ? "" : s.replace("'", "''");
+    }
+
+    private void sayWeather() {
+        try {
+            Properties props = ConfigUtils.loadProperties(ConfigUtils.getConfigPath());
+            String city = props.getProperty("weather.city", "Москва").trim();
+            if (city.isEmpty()) city = "Москва";
+
+            HttpClient client = HttpClient.newBuilder()
+                    .connectTimeout(Duration.ofSeconds(5))
+                    .build();
+
+            String geoUrl = "https://geocoding-api.open-meteo.com/v1/search?name="
+                    + URLEncoder.encode(city, StandardCharsets.UTF_8)
+                    + "&count=1&language=ru&format=json";
+
+            HttpResponse<String> geoResp = client.send(
+                    HttpRequest.newBuilder(URI.create(geoUrl)).GET().build(),
+                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+
+            ObjectMapper mapper = new ObjectMapper();
+            JsonNode geoRoot = mapper.readTree(geoResp.body());
+            JsonNode results = geoRoot.get("results");
+            if (results == null || !results.isArray() || results.size() == 0) {
+                speak("Не удалось найти город " + city);
+                return;
+            }
+
+            JsonNode first = results.get(0);
+            double lat = first.get("latitude").asDouble();
+            double lon = first.get("longitude").asDouble();
+            String resolvedCity = first.has("name") ? first.get("name").asText() : city;
+
+            String weatherUrl = "https://api.open-meteo.com/v1/forecast?latitude=" + lat
+                    + "&longitude=" + lon
+                    + "&current_weather=true&timezone=auto";
+
+            HttpResponse<String> wResp = client.send(
+                    HttpRequest.newBuilder(URI.create(weatherUrl)).GET().build(),
+                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+
+            JsonNode wRoot = mapper.readTree(wResp.body());
+            JsonNode cw = wRoot.get("current_weather");
+            if (cw == null) {
+                speak("Не удалось получить погоду");
+                return;
+            }
+
+            double temp = cw.get("temperature").asDouble();
+            double wind = cw.get("windspeed").asDouble();
+            int code = cw.get("weathercode").asInt();
+
+            String desc = describeWeatherCode(code);
+            long roundedTemp = Math.round(temp);
+            String text = "В городе " + resolvedCity + " сейчас " + roundedTemp
+                    + " градусов, " + desc + ", ветер " + Math.round(wind) + " километров в час.";
+            log.info("Погода: {}", text);
+            speak(text);
+        } catch (Exception e) {
+            log.error("Ошибка получения погоды", e);
+            speak("Не удалось получить данные о погоде");
+        }
+    }
+
+    private String describeWeatherCode(int code) {
+        if (code == 0) return "ясно";
+        if (code >= 1 && code <= 3) return "малооблачно";
+        if (code == 45 || code == 48) return "туман";
+        if (code >= 51 && code <= 57) return "морось";
+        if (code >= 61 && code <= 67) return "дождь";
+        if (code >= 71 && code <= 77) return "снег";
+        if (code >= 80 && code <= 82) return "ливневый дождь";
+        if (code >= 85 && code <= 86) return "снегопад";
+        if (code >= 95) return "гроза";
+        return "облачно";
     }
 }

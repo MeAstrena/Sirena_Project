@@ -8,6 +8,7 @@ import org.w3c.dom.NodeList;
 
 import javax.xml.parsers.DocumentBuilderFactory;
 import java.io.BufferedReader;
+import java.io.File;
 import java.io.FileInputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -25,16 +26,50 @@ public class ConfigUtils {
     public static final String CONFIG_SYS_PROP = "config";
 
     public static String getConfigPath() {
-        return System.getProperty(CONFIG_SYS_PROP, Constants.DEFAULT_CONFIG_PATH);
+        String sys = System.getProperty(CONFIG_SYS_PROP);
+        if (sys != null && !sys.trim().isEmpty()) {
+            return sys.trim();
+        }
+        File rootFile = new File(Constants.DEFAULT_CONFIG_PATH);
+        if (rootFile.exists()) {
+            return rootFile.getPath();
+        }
+        File resourceFile = new File("src/main/resources/" + Constants.DEFAULT_CONFIG_PATH);
+        if (resourceFile.exists()) {
+            return resourceFile.getPath();
+        }
+        File targetFile = new File("target/classes/" + Constants.DEFAULT_CONFIG_PATH);
+        if (targetFile.exists()) {
+            return targetFile.getPath();
+        }
+        return Constants.DEFAULT_CONFIG_PATH;
+    }
+
+    private static File resolveFile(String path) {
+        if (path == null || path.trim().isEmpty()) {
+            path = Constants.DEFAULT_CONFIG_PATH;
+        }
+        File f = new File(path);
+        if (f.exists()) return f;
+        File res = new File("src/main/resources/" + path);
+        if (res.exists()) return res;
+        File target = new File("target/classes/" + path);
+        if (target.exists()) return target;
+        return f;
     }
 
     public static Properties loadProperties(String path) {
         Properties props = new Properties();
-        try (InputStream is = new FileInputStream(path);
+        File file = resolveFile(path);
+        if (!file.exists()) {
+            log.warn("Файл конфигурации не найден: {}", path);
+            return props;
+        }
+        try (InputStream is = new FileInputStream(file);
              InputStreamReader reader = new InputStreamReader(is, StandardCharsets.UTF_8)) {
             props.load(reader);
         } catch (Exception e) {
-            log.error("Ошибка чтения properties: {}", path, e);
+            log.error("Ошибка чтения properties: {}", file.getPath(), e);
         }
         return props;
     }
@@ -67,14 +102,13 @@ public class ConfigUtils {
     public static List<String> getPlanetsFromYaml(String path) {
         List<String> result = new ArrayList<>();
         boolean inPlanets = false;
+        File file = resolveFile(path);
         try (BufferedReader reader = new BufferedReader(
-                new InputStreamReader(new FileInputStream(path), StandardCharsets.UTF_8))) {
+                new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8))) {
             String line;
             while ((line = reader.readLine()) != null) {
                 String trimmed = line.trim();
-                if (trimmed.isEmpty() || trimmed.startsWith("#")) {
-                    continue;
-                }
+                if (trimmed.isEmpty() || trimmed.startsWith("#")) continue;
                 if (trimmed.equals("planets:")) {
                     inPlanets = true;
                     continue;
@@ -96,14 +130,13 @@ public class ConfigUtils {
     public static Map<Integer, String> getMonthsFromYaml(String path) {
         Map<Integer, String> result = new LinkedHashMap<>();
         boolean inMonths = false;
+        File file = resolveFile(path);
         try (BufferedReader reader = new BufferedReader(
-                new InputStreamReader(new FileInputStream(path), StandardCharsets.UTF_8))) {
+                new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8))) {
             String line;
             while ((line = reader.readLine()) != null) {
                 String trimmed = line.trim();
-                if (trimmed.isEmpty() || trimmed.startsWith("#")) {
-                    continue;
-                }
+                if (trimmed.isEmpty() || trimmed.startsWith("#")) continue;
                 if (trimmed.equals("months:")) {
                     inMonths = true;
                     continue;
@@ -111,12 +144,8 @@ public class ConfigUtils {
                 if (inMonths) {
                     if (trimmed.contains(":")) {
                         String[] parts = trimmed.split(":", 2);
-                        try {
-                            if (parts[0].trim().matches("\\d+")) {
-                                result.put(Integer.parseInt(parts[0].trim()), parts[1].trim());
-                            }
-                        } catch (Exception ignored) {
-                            log.warn("Некорректная строка месяца в YAML: {}", trimmed);
+                        if (parts[0].trim().matches("\\d+")) {
+                            result.put(Integer.parseInt(parts[0].trim()), parts[1].trim());
                         }
                     } else if (!trimmed.isEmpty() && !Character.isDigit(trimmed.charAt(0))) {
                         inMonths = false;
@@ -131,8 +160,9 @@ public class ConfigUtils {
 
     public static List<String> getPlanetsFromXml(String path) {
         List<String> result = new ArrayList<>();
+        File file = resolveFile(path);
         try {
-            Document doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(path);
+            Document doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file);
             NodeList nodes = doc.getElementsByTagName("planet");
             for (int i = 0; i < nodes.getLength(); i++) {
                 result.add(nodes.item(i).getTextContent().trim());
@@ -145,8 +175,9 @@ public class ConfigUtils {
 
     public static Map<Integer, String> getMonthsFromXml(String path) {
         Map<Integer, String> result = new LinkedHashMap<>();
+        File file = resolveFile(path);
         try {
-            Document doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(path);
+            Document doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file);
             NodeList nodes = doc.getElementsByTagName("month");
             for (int i = 0; i < nodes.getLength(); i++) {
                 Element el = (Element) nodes.item(i);

@@ -154,6 +154,9 @@ public class CommandExecutor {
                 case "mute":
                     sendVirtualKey(0xAD, "Звук выключен");
                     break;
+                case "unmute":
+                    unmuteSound();
+                    break;
                 case "brightness_up":
                     adjustBrightness(10);
                     break;
@@ -651,6 +654,16 @@ public class CommandExecutor {
         speak(message);
     }
 
+    private void unmuteSound() {
+        String script = "$wsh = New-Object -ComObject WScript.Shell; " +
+                "$wsh.SendKeys([char]175); " +
+                "Start-Sleep -Milliseconds 100; " +
+                "$wsh.SendKeys([char]175)";
+        runPowerShell(script);
+        log.info("Звук включён");
+        speak("Звук включён");
+    }
+
     private void setVolume(int level) {
         int clamped = Math.max(0, Math.min(100, level));
         String script = "$wsh = New-Object -ComObject WScript.Shell; 1..50 | ForEach-Object { $wsh.SendKeys([char]174) }; " +
@@ -700,39 +713,53 @@ public class CommandExecutor {
     private void runCommand(String[] command) {
         ProcessBuilder pb = new ProcessBuilder(command);
         pb.redirectErrorStream(true);
-        try (Process process = pb.start()) {
+        Process process = null;
+        try {
+            process = pb.start();
             process.waitFor(5, TimeUnit.SECONDS);
         } catch (Exception e) {
             log.error("Ошибка запуска процесса", e);
+        } finally {
+            if (process != null && process.isAlive()) {
+                process.destroy();
+            }
         }
     }
 
     private String runPowerShellWithOutput(String script) {
+        Process process = null;
         try {
             String encoded = encodePowerShell(script);
             ProcessBuilder pb = new ProcessBuilder("powershell", "-NoProfile", "-EncodedCommand", encoded);
             pb.redirectErrorStream(true);
-            try (Process process = pb.start()) {
-                String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-                process.waitFor(5, TimeUnit.SECONDS);
-                return output.trim();
-            }
+            process = pb.start();
+            String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            process.waitFor(5, TimeUnit.SECONDS);
+            return output.trim();
         } catch (Exception e) {
             log.error("Ошибка выполнения PowerShell", e);
             return "";
+        } finally {
+            if (process != null && process.isAlive()) {
+                process.destroy();
+            }
         }
     }
 
     private void runPowerShell(String script) {
+        Process process = null;
         try {
             String encoded = encodePowerShell(script);
             ProcessBuilder pb = new ProcessBuilder("powershell", "-NoProfile", "-EncodedCommand", encoded);
             pb.redirectErrorStream(true);
-            try (Process process = pb.start()) {
-                process.waitFor(10, TimeUnit.SECONDS);
-            }
+            process = pb.start();
+            process.waitFor(10, TimeUnit.SECONDS);
         } catch (Exception e) {
             log.error("Ошибка выполнения PowerShell", e);
+        } finally {
+            if (process != null && process.isAlive()) {
+                process.destroy();
+            }
         }
     }
 
@@ -756,60 +783,67 @@ public class CommandExecutor {
     private void sayWeather() {
         try {
             Properties props = ConfigUtils.loadProperties(ConfigUtils.getConfigPath());
-            String city = props.getProperty("weather.city", "Москва").trim();
-            if (city.isEmpty()) city = "Москва";
+            String city = props.getProperty("weather.city", "Ростов-на-Дону").trim();
+            if (city.isEmpty()) city = "Ростов-на-Дону";
 
-            try (HttpClient client = HttpClient.newBuilder()
-                    .connectTimeout(Duration.ofSeconds(5))
-                    .build()) {
-
-                String geoUrl = "https://geocoding-api.open-meteo.com/v1/search?name="
-                        + URLEncoder.encode(city, StandardCharsets.UTF_8)
-                        + "&count=1&language=ru&format=json";
-
-                HttpResponse<String> geoResp = client.send(
-                        HttpRequest.newBuilder(URI.create(geoUrl)).GET().build(),
-                        HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-
-                ObjectMapper mapper = new ObjectMapper();
-                JsonNode geoRoot = mapper.readTree(geoResp.body());
-                JsonNode results = geoRoot.get("results");
-                if (results == null || !results.isArray() || results.isEmpty()) {
-                    speak("Не удалось найти город " + city);
-                    return;
-                }
-
-                JsonNode first = results.get(0);
-                double lat = first.get("latitude").asDouble();
-                double lon = first.get("longitude").asDouble();
-                String resolvedCity = first.has("name") ? first.get("name").asText() : city;
-
-                String weatherUrl = "https://api.open-meteo.com/v1/forecast?latitude=" + lat
-                        + "&longitude=" + lon
-                        + "&current_weather=true&timezone=auto";
-
-                HttpResponse<String> wResp = client.send(
-                        HttpRequest.newBuilder(URI.create(weatherUrl)).GET().build(),
-                        HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-
-                JsonNode wRoot = mapper.readTree(wResp.body());
-                JsonNode cw = wRoot.get("current_weather");
-                if (cw == null) {
-                    speak("Не удалось получить погоду");
-                    return;
-                }
-
-                double temp = cw.get("temperature").asDouble();
-                double wind = cw.get("windspeed").asDouble();
-                int code = cw.get("weathercode").asInt();
-
-                String desc = describeWeatherCode(code);
-                long roundedTemp = Math.round(temp);
-                String text = "В городе " + resolvedCity + " сейчас " + roundedTemp
-                        + " градусов, " + desc + ", ветер " + Math.round(wind) + " километров в час.";
-                log.info("Погода: {}", text);
-                speak(text);
+            String yandexUrl;
+            if (city.toLowerCase(Locale.ROOT).contains("ростов")) {
+                yandexUrl = "https://yandex.ru/pogoda/rostov-na-donu";
+            } else {
+                yandexUrl = "https://yandex.ru/pogoda/search?request=" + URLEncoder.encode(city, StandardCharsets.UTF_8);
             }
+            openUrl(yandexUrl);
+
+            HttpClient client = HttpClient.newBuilder()
+                    .connectTimeout(Duration.ofSeconds(5))
+                    .build();
+
+            String geoUrl = "https://geocoding-api.open-meteo.com/v1/search?name="
+                    + URLEncoder.encode(city, StandardCharsets.UTF_8)
+                    + "&count=1&language=ru&format=json";
+
+            HttpResponse<String> geoResp = client.send(
+                    HttpRequest.newBuilder(URI.create(geoUrl)).GET().build(),
+                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+
+            ObjectMapper mapper = new ObjectMapper();
+            JsonNode geoRoot = mapper.readTree(geoResp.body());
+            JsonNode results = geoRoot.get("results");
+            if (results == null || !results.isArray() || results.isEmpty()) {
+                speak("Не удалось найти город " + city);
+                return;
+            }
+
+            JsonNode first = results.get(0);
+            double lat = first.get("latitude").asDouble();
+            double lon = first.get("longitude").asDouble();
+            String resolvedCity = first.has("name") ? first.get("name").asText() : city;
+
+            String weatherUrl = "https://api.open-meteo.com/v1/forecast?latitude=" + lat
+                    + "&longitude=" + lon
+                    + "&current_weather=true&timezone=auto";
+
+            HttpResponse<String> wResp = client.send(
+                    HttpRequest.newBuilder(URI.create(weatherUrl)).GET().build(),
+                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+
+            JsonNode wRoot = mapper.readTree(wResp.body());
+            JsonNode cw = wRoot.get("current_weather");
+            if (cw == null) {
+                speak("Не удалось получить погоду");
+                return;
+            }
+
+            double temp = cw.get("temperature").asDouble();
+            double wind = cw.get("windspeed").asDouble();
+            int code = cw.get("weathercode").asInt();
+
+            String desc = describeWeatherCode(code);
+            long roundedTemp = Math.round(temp);
+            String text = "В городе " + resolvedCity + " сейчас " + roundedTemp
+                    + " градусов, " + desc + ", ветер " + Math.round(wind) + " километров в час.";
+            log.info("Погода: {}", text);
+            speak(text);
         } catch (Exception e) {
             log.error("Ошибка получения погоды", e);
             speak("Не удалось получить данные о погоде");

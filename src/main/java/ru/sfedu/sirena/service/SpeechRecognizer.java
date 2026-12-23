@@ -43,7 +43,7 @@ public class SpeechRecognizer {
         try {
             recognizer = new Recognizer(model, 16000);
             if (allowedPhrases != null) {
-                log.info("Распознавание речи готово (команд в базе: {})", allowedPhrases.size());
+                log.info("Свободное распознавание запущено (команд в базе: {})", allowedPhrases.size());
             }
         } catch (Exception e) {
             log.error("Ошибка создания распознавателя Vosk", e);
@@ -82,17 +82,16 @@ public class SpeechRecognizer {
 
             log.info("SIRENA слушает...");
             byte[] buffer = new byte[4096];
-            StringBuilder collected = new StringBuilder();
             String lastPartial = "";
-            long startTime = System.currentTimeMillis();
-            long lastSpeechTime = startTime;
+            long lastSoundTime = System.currentTimeMillis();
+            long startTime = lastSoundTime;
 
             while (System.currentTimeMillis() - startTime < 60000) {
                 int bytesRead = microphone.read(buffer, 0, buffer.length);
                 if (bytesRead <= 0) continue;
 
                 if (isSound(buffer, bytesRead)) {
-                    lastSpeechTime = System.currentTimeMillis();
+                    lastSoundTime = System.currentTimeMillis();
                 }
 
                 boolean endOfSpeech = recognizer.acceptWaveForm(buffer, bytesRead);
@@ -100,43 +99,39 @@ public class SpeechRecognizer {
                 String partial = extractField(recognizer.getPartialResult(), "partial");
                 if (!partial.isEmpty() && !partial.equals(lastPartial)) {
                     lastPartial = partial;
-                    lastSpeechTime = System.currentTimeMillis();
+                    lastSoundTime = System.currentTimeMillis();
                 }
 
                 if (endOfSpeech) {
-                    String text = extractField(recognizer.getResult(), "text");
-                    if (!text.isEmpty()) {
-                        if (collected.length() > 0) collected.append(" ");
-                        collected.append(text);
-                        lastSpeechTime = System.currentTimeMillis();
-                        lastPartial = "";
+                    String full = extractField(recognizer.getResult(), "text");
+                    if (!full.isEmpty()) {
+                        log.info("Распознано: [{}]", full);
+                        microphone.stop();
+                        microphone.flush();
+                        return full;
                     }
                 }
 
-                if (collected.length() > 0 && System.currentTimeMillis() - lastSpeechTime > 3000) {
-                    break;
-                }
-                if (collected.length() == 0 && System.currentTimeMillis() - lastSpeechTime > 8000) {
-                    break;
+                if (System.currentTimeMillis() - lastSoundTime > 5000) {
+                    String finalText = extractField(recognizer.getFinalResult(), "text");
+                    microphone.stop();
+                    microphone.flush();
+                    if (!finalText.isEmpty()) {
+                        log.info("Распознано: [{}]", finalText);
+                        return finalText;
+                    }
+                    log.debug("Тишина...");
+                    return "";
                 }
             }
 
             microphone.stop();
             microphone.flush();
-
-            String tail = extractField(recognizer.getFinalResult(), "text");
-            if (!tail.isEmpty()) {
-                if (collected.length() > 0) collected.append(" ");
-                collected.append(tail);
+            String finalText = extractField(recognizer.getFinalResult(), "text");
+            if (!finalText.isEmpty()) {
+                log.info("Распознано: [{}]", finalText);
             }
-
-            String result = collected.toString().trim();
-            if (!result.isEmpty()) {
-                log.info("Распознано: [{}]", result);
-            } else {
-                log.info("Ничего не расслышал...");
-            }
-            return result;
+            return finalText;
         } catch (Exception e) {
             log.error("Ошибка записи с микрофона", e);
             return "";
@@ -150,7 +145,7 @@ public class SpeechRecognizer {
             int sample = (buffer[i + 1] << 8) | (buffer[i] & 0xFF);
             sum += Math.abs(sample);
         }
-        return samples > 0 && (sum / samples) > 200;
+        return samples > 0 && (sum / samples) > 150;
     }
 
     private String extractField(String rawVoskResult, String field) {

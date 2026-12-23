@@ -116,7 +116,7 @@ public class DataProviderCsv implements IDataProvider {
 
         try (BufferedReader reader = new BufferedReader(new FileReader(file))) {
             list = reader.lines()
-                    .map(line -> line.split(",", -1))
+                    .map(line -> line.split(",", 4))
                     .filter(parts -> parts.length >= 3 && !parts[0].equals("null") && !parts[0].trim().isEmpty())
                     .map(parts -> {
                         BaseEntity entity = null;

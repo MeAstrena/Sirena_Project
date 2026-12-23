@@ -130,12 +130,15 @@ public class SirenaClient {
      * @return Optional с найденной командой
      */
     public Optional<VoiceCommand> findCommandByPhrase(String phrase) {
+        if (phrase == null || phrase.trim().isEmpty()) {
+            return Optional.empty();
+        }
+        String normalized = phrase.trim().toLowerCase();
         return provider.getAllRecords().stream()
                 .filter(VoiceCommand.class::isInstance)
                 .map(VoiceCommand.class::cast)
                 .filter(cmd -> cmd.getTriggerPhrase() != null
-                        && phrase != null
-                        && cmd.getTriggerPhrase().toLowerCase().contains(phrase.toLowerCase()))
+                        && cmd.getTriggerPhrase().toLowerCase().contains(normalized))
                 .findFirst();
     }
 

@@ -1,5 +1,7 @@
 package ru.sfedu.sirena;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.junit.After;
 import org.junit.Assert;
 import org.junit.Before;
@@ -14,6 +16,7 @@ import java.util.Map;
 import java.util.Properties;
 
 public class ConfigUtilsTest {
+    private static final Logger log = LogManager.getLogger(ConfigUtilsTest.class);
 
     private File tempEmptyYaml;
     private File tempBrokenXml;
@@ -40,9 +43,17 @@ public class ConfigUtilsTest {
     @After
     public void tearDown() {
         System.clearProperty(ConfigUtils.CONFIG_SYS_PROP);
-        if (tempEmptyYaml != null) tempEmptyYaml.delete();
-        if (tempBrokenXml != null) tempBrokenXml.delete();
-        if (tempBadMonths != null) tempBadMonths.delete();
+        deleteTempFile(tempEmptyYaml);
+        deleteTempFile(tempBrokenXml);
+        deleteTempFile(tempBadMonths);
+    }
+
+    private void deleteTempFile(File file) {
+        if (file != null && file.exists()) {
+            if (!file.delete()) {
+                log.warn("Не удалось удалить временный файл: {}", file.getAbsolutePath());
+            }
+        }
     }
 
     @Test

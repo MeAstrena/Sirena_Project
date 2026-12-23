@@ -17,7 +17,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
-@SuppressWarnings("SpellCheckingInspection")
 public class SirenaClient {
     private static final Logger log = LogManager.getLogger(SirenaClient.class);
     private final IDataProvider provider;

@@ -3,22 +3,21 @@ package ru.sfedu.sirena.dao;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.type.CollectionType;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import com.mongodb.client.MongoClient;
+import com.mongodb.client.MongoClients;
+import com.mongodb.client.MongoCollection;
+import com.mongodb.client.MongoDatabase;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.bson.Document;
 import ru.sfedu.sirena.model.BaseEntity;
 import ru.sfedu.sirena.model.HistoryContent;
 import ru.sfedu.sirena.utils.Constants;
 
-import java.io.BufferedReader;
-import java.io.BufferedWriter;
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
-import java.io.InputStreamReader;
-import java.io.OutputStreamWriter;
-import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -27,6 +26,15 @@ import java.util.stream.Collectors;
 public class MongoHistoryProvider {
     private static final Logger log = LogManager.getLogger(MongoHistoryProvider.class);
     private final ObjectMapper mapper = new ObjectMapper().registerModule(new JavaTimeModule());
+    private static final String MONGO_URI = "mongodb://localhost:27017";
+    private static final String DB_NAME = "sirena";
+    private static final String COLLECTION_NAME = "history";
+
+    private MongoCollection<Document> getCollection() {
+        MongoClient client = MongoClients.create(MONGO_URI);
+        MongoDatabase db = client.getDatabase(DB_NAME);
+        return db.getCollection(COLLECTION_NAME);
+    }
 
     public String objectToJson(Object entity) {
         try {
@@ -68,39 +76,41 @@ public class MongoHistoryProvider {
             history.setObjectJson(objectToJson(entity));
             history.setStatus(status);
 
-            File file = new File(Constants.JSON_HISTORY_PATH);
-            File parent = file.getParentFile();
-            if (parent != null && !parent.exists()) {
-                if (!parent.mkdirs()) {
-                    log.warn("Не удалось создать папку для истории: {}", parent);
-                }
-            }
+            Document doc = new Document()
+                    .append("id", history.getId())
+                    .append("className", history.getClassName())
+                    .append("createdDate", Date.from(history.getCreatedDate().toInstant(ZoneOffset.UTC)))
+                    .append("actor", history.getActor())
+                    .append("methodName", history.getMethodName())
+                    .append("objectJson", history.getObjectJson())
+                    .append("status", history.getStatus());
 
-            String jsonHistory = mapper.writeValueAsString(history) + "\n";
-            try (BufferedWriter writer = new BufferedWriter(
-                    new OutputStreamWriter(new FileOutputStream(Constants.JSON_HISTORY_PATH, true), StandardCharsets.UTF_8))) {
-                writer.write(jsonHistory);
-            }
-            log.info("История сохранена: {}", methodName);
+            getCollection().insertOne(doc);
+            log.info("История сохранена в MongoDB: {}", methodName);
         } catch (Exception e) {
-            log.error("Ошибка сохранения истории", e);
+            log.error("Ошибка сохранения истории в MongoDB", e);
         }
     }
 
     public List<HistoryContent> getAllHistory() {
         List<HistoryContent> result = new ArrayList<>();
-        File file = new File(Constants.JSON_HISTORY_PATH);
-        if (!file.exists()) {
-            return result;
-        }
-        try (BufferedReader reader = new BufferedReader(
-                new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8))) {
-            result = reader.lines()
-                    .filter(line -> !line.trim().isEmpty())
-                    .map(line -> jsonToObject(line, HistoryContent.class))
-                    .collect(Collectors.toList());
+        try {
+            for (Document doc : getCollection().find()) {
+                HistoryContent h = new HistoryContent();
+                h.setId(doc.getString("id"));
+                h.setClassName(doc.getString("className"));
+                Date date = doc.getDate("createdDate");
+                if (date != null) {
+                    h.setCreatedDate(date.toInstant().atZone(ZoneOffset.UTC).toLocalDateTime());
+                }
+                h.setActor(doc.getString("actor"));
+                h.setMethodName(doc.getString("methodName"));
+                h.setObjectJson(doc.getString("objectJson"));
+                h.setStatus(doc.getString("status"));
+                result.add(h);
+            }
         } catch (Exception e) {
-            log.error("Ошибка чтения истории", e);
+            log.error("Ошибка чтения истории из MongoDB", e);
         }
         return result;
     }

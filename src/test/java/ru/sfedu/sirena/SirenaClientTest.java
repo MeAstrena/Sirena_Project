@@ -48,20 +48,40 @@ public class SirenaClientTest extends TestBase {
     public void testSaveMacroPositive() {
         log.info("Клиент: позитивный тест сохранения макроса");
         SirenaClient client = new SirenaClient("csv");
-        Assert.assertTrue(client.saveMacro("Тестовый макрос " + System.currentTimeMillis()));
+        String macroName = "Тестовый макрос " + System.currentTimeMillis();
+
+        Assert.assertTrue(client.saveMacro(macroName));
 
         List<BaseEntity> all = client.getAllRecords();
-        Assert.assertTrue(all.stream().anyMatch(e -> e instanceof GameMacro));
+        boolean found = all.stream().anyMatch(e -> e instanceof GameMacro
+                && macroName.equals(((GameMacro) e).getMacroName()));
+        Assert.assertTrue(found);
+
+        all.stream()
+                .filter(GameMacro.class::isInstance)
+                .map(GameMacro.class::cast)
+                .filter(m -> macroName.equals(m.getMacroName()))
+                .forEach(m -> client.deleteRecord(m.getId()));
     }
 
     @Test
     public void testSaveReminderPositive() {
         log.info("Клиент: позитивный тест сохранения напоминания");
         SirenaClient client = new SirenaClient("csv");
-        Assert.assertTrue(client.saveReminder("Тестовое напоминание", "2026-12-31 10:00"));
+        String task = "Тестовое напоминание " + System.currentTimeMillis();
+
+        Assert.assertTrue(client.saveReminder(task, "2026-12-31 10:00"));
 
         List<BaseEntity> all = client.getAllRecords();
-        Assert.assertTrue(all.stream().anyMatch(e -> e instanceof Reminder));
+        boolean found = all.stream().anyMatch(e -> e instanceof Reminder
+                && task.equals(((Reminder) e).getTaskText()));
+        Assert.assertTrue(found);
+
+        all.stream()
+                .filter(Reminder.class::isInstance)
+                .map(Reminder.class::cast)
+                .filter(r -> task.equals(r.getTaskText()))
+                .forEach(r -> client.deleteRecord(r.getId()));
     }
 
     @Test

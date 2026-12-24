@@ -75,6 +75,17 @@ public class DataProviderCsv implements IDataProvider {
         fixEncodingIfNeeded(file);
         try (BufferedWriter writer = new BufferedWriter(
                 new OutputStreamWriter(new FileOutputStream(file, true), StandardCharsets.UTF_8))) {
+
+            if (file.exists() && file.length() > 0) {
+                try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(file, "r")) {
+                    raf.seek(file.length() - 1);
+                    int lastByte = raf.read();
+                    if (lastByte != '\n' && lastByte != '\r') {
+                        writer.write("\n");
+                    }
+                }
+            }
+
             String type = entity.getClass().getSimpleName();
             String data1 = "";
             String data2 = "";

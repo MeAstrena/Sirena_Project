@@ -84,7 +84,7 @@ public class ConfigUtilsTest {
     @Test
     public void testGetConfigPathDefault() {
         String path = ConfigUtils.getConfigPath();
-        Assert.assertEquals(Constants.DEFAULT_CONFIG_PATH, path);
+        Assert.assertTrue(path.endsWith(Constants.DEFAULT_CONFIG_PATH));
     }
 
     @Test

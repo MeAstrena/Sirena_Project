@@ -27,6 +27,17 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 public class SirenaClient {
+    private static void enableUtf8Console() {
+        try {
+            com.sun.jna.Function setOutput = com.sun.jna.NativeLibrary.getInstance("kernel32")
+                    .getFunction("SetConsoleOutputCP");
+            com.sun.jna.Function setInput = com.sun.jna.NativeLibrary.getInstance("kernel32")
+                    .getFunction("SetConsoleCP");
+            setOutput.invoke(int.class, new Object[]{65001});
+            setInput.invoke(int.class, new Object[]{65001});
+        } catch (Throwable ignored) {
+        }
+    }
     private static final Logger log = LogManager.getLogger(SirenaClient.class);
     private final IDataProvider provider;
     private final MongoHistoryProvider historyProvider = new MongoHistoryProvider();
@@ -288,6 +299,7 @@ public class SirenaClient {
     }
 
     public static void main(String[] args) {
+        enableUtf8Console();
         if (args.length == 0) {
             String providerType = ConfigUtils.loadProperties(ConfigUtils.getConfigPath())
                     .getProperty("db.path", "csv");

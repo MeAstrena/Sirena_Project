@@ -13,6 +13,7 @@ import ru.sfedu.sirena.service.CommandExecutor;
 import ru.sfedu.sirena.service.SpeechRecognizer;
 import ru.sfedu.sirena.utils.ConfigUtils;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -27,6 +28,26 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 public class SirenaClient {
+    private static final Logger log = LogManager.getLogger(SirenaClient.class);
+    private final IDataProvider provider;
+    private final MongoHistoryProvider historyProvider = new MongoHistoryProvider();
+    private final CommandExecutor executor = new CommandExecutor();
+    private List<VoiceCommand> cachedCommands = new ArrayList<>();
+    private String lastPhrase;
+    private long lastPhraseTime = 0L;
+    private boolean requireWakeWord = false;
+    private volatile boolean listeningEnabled = true;
+
+    private static final Pattern WAKE_WORD_PATTERN = Pattern.compile(
+            "(?:^|\\s)(?:эй\\s+|окей\\s+|ок\\s+)?(?:сирена|сирене|сирен|сирина|сирены|сырена|sirena)(?:\\b|\\s|$)[,.!?\\s]*(.*)"
+    );
+
+    public SirenaClient(String providerType) {
+        this.provider = DataProviderFactory.getProvider(providerType);
+        refreshCommandCache();
+        log.debug("SirenaClient[0]: starting application.........");
+    }
+
     private static void enableUtf8Console() {
         try {
             com.sun.jna.Function setOutput = com.sun.jna.NativeLibrary.getInstance("kernel32")
@@ -38,18 +59,21 @@ public class SirenaClient {
         } catch (Throwable ignored) {
         }
     }
-    private static final Logger log = LogManager.getLogger(SirenaClient.class);
-    private final IDataProvider provider;
-    private final MongoHistoryProvider historyProvider = new MongoHistoryProvider();
-    private final CommandExecutor executor = new CommandExecutor();
-    private String lastPhrase;
-    private long lastPhraseTime = 0L;
 
-    public SirenaClient(String providerType) {
-        this.provider = DataProviderFactory.getProvider(providerType);
-        log.debug("SirenaClient[0]: starting application.........");
+    private void refreshCommandCache() {
+        cachedCommands = provider.getAllRecords().stream()
+                .filter(VoiceCommand.class::isInstance)
+                .map(VoiceCommand.class::cast)
+                .filter(c -> c.getTriggerPhrase() != null)
+                .collect(Collectors.toList());
     }
 
+    /**
+     * Сохраняет голосовую команду в активный источник данных.
+     * @param phrase фраза-триггер
+     * @param action полезная нагрузка действия (например open_browser)
+     * @return true при успешном сохранении
+     */
     public boolean saveCommand(String phrase, String action) {
         try {
             VoiceCommand cmd = new VoiceCommand();
@@ -57,6 +81,9 @@ public class SirenaClient {
             cmd.setTriggerPhrase(phrase);
             cmd.setActionPayload(action);
             boolean saved = provider.saveRecord(cmd);
+            if (saved) {
+                refreshCommandCache();
+            }
             historyProvider.saveHistory(cmd, "saveCommand", saved ? "SUCCESS" : "FAULT");
             return saved;
         } catch (Exception e) {
@@ -65,6 +92,11 @@ public class SirenaClient {
         }
     }
 
+    /**
+     * Сохраняет игровой макрос.
+     * @param macroName имя макроса
+     * @return true при успешном сохранении
+     */
     public boolean saveMacro(String macroName) {
         try {
             GameMacro macro = new GameMacro();
@@ -79,6 +111,12 @@ public class SirenaClient {
         }
     }
 
+    /**
+     * Сохраняет напоминание.
+     * @param text текст напоминания
+     * @param time время срабатывания
+     * @return true при успешном сохранении
+     */
     public boolean saveReminder(String text, String time) {
         try {
             Reminder reminder = new Reminder();
@@ -94,6 +132,11 @@ public class SirenaClient {
         }
     }
 
+    /**
+     * Возвращает сущность по идентификатору.
+     * @param id идентификатор
+     * @return Optional с найденной сущностью
+     */
     public Optional<BaseEntity> getRecordById(Long id) {
         try {
             return provider.getRecordById(id);
@@ -103,35 +146,49 @@ public class SirenaClient {
         }
     }
 
+    /**
+     * Удаляет запись по идентификатору.
+     * @param id идентификатор
+     * @return true если запись удалена
+     */
     public boolean deleteRecord(Long id) {
         try {
-            return provider.deleteRecord(id);
+            boolean deleted = provider.deleteRecord(id);
+            if (deleted) {
+                refreshCommandCache();
+            }
+            return deleted;
         } catch (Exception e) {
             log.error("Ошибка удаления записи: {}", id, e);
             return false;
         }
     }
 
+    /**
+     * Возвращает все записи активного провайдера.
+     * @return список сущностей
+     */
     public List<BaseEntity> getAllRecords() {
         return provider.getAllRecords().stream()
                 .filter(Objects::nonNull)
                 .collect(Collectors.toList());
     }
 
+    /**
+     * Ищет голосовую команду по фразе (точное или частичное совпадение с учётом синонимов через |).
+     * @param phrase распознанная фраза
+     * @return Optional с найденной командой
+     */
     public Optional<VoiceCommand> findCommandByPhrase(String phrase) {
         if (phrase == null || phrase.trim().isEmpty()) {
             return Optional.empty();
         }
-        String normalized = phrase.trim().toLowerCase(Locale.ROOT);
-        List<VoiceCommand> commands = provider.getAllRecords().stream()
-                .filter(VoiceCommand.class::isInstance)
-                .map(VoiceCommand.class::cast)
-                .collect(Collectors.toList());
+        String normalized = phrase.trim().toLowerCase(Locale.ROOT).replace("ё", "е");
 
-        for (VoiceCommand cmd : commands) {
+        for (VoiceCommand cmd : cachedCommands) {
             if (cmd.getTriggerPhrase() == null) continue;
             for (String alias : cmd.getTriggerPhrase().split("\\|")) {
-                String cleanAlias = alias.trim().toLowerCase(Locale.ROOT);
+                String cleanAlias = alias.trim().toLowerCase(Locale.ROOT).replace("ё", "е");
                 if (!cleanAlias.isEmpty() && cleanAlias.equals(normalized)) {
                     return Optional.of(cmd);
                 }
@@ -140,10 +197,10 @@ public class SirenaClient {
 
         Optional<VoiceCommand> best = Optional.empty();
         int bestLen = -1;
-        for (VoiceCommand cmd : commands) {
+        for (VoiceCommand cmd : cachedCommands) {
             if (cmd.getTriggerPhrase() == null) continue;
             for (String alias : cmd.getTriggerPhrase().split("\\|")) {
-                String cleanAlias = alias.trim().toLowerCase(Locale.ROOT);
+                String cleanAlias = alias.trim().toLowerCase(Locale.ROOT).replace("ё", "е");
                 if (cleanAlias.isEmpty()) continue;
                 if (normalized.contains(cleanAlias) && cleanAlias.length() > bestLen) {
                     bestLen = cleanAlias.length();
@@ -154,33 +211,99 @@ public class SirenaClient {
         return best;
     }
 
+    private String extractCommandAfterWakeWord(String phrase) {
+        if (phrase == null) return null;
+        String lower = phrase.toLowerCase(Locale.ROOT).replace("ё", "е").trim();
+        Matcher m = WAKE_WORD_PATTERN.matcher(lower);
+        if (m.find()) {
+            return m.group(1).trim();
+        }
+        return null;
+    }
+
+    /**
+     * Выполняет действие, соответствующее распознанной фразе.
+     * При голосовом режиме требует активационное слово «Сирена».
+     * Поддерживает паузу и возобновление прослушивания.
+     * @param phrase распознанная фраза
+     * @return true если команда найдена и выполнена
+     */
     public boolean executeVoicePhrase(String phrase) {
         if (phrase == null || phrase.trim().isEmpty()) {
             return false;
         }
-        String normalized = phrase.trim().toLowerCase(Locale.ROOT);
+        String normalized = phrase.trim().toLowerCase(Locale.ROOT).replace("ё", "е");
+
+        if (requireWakeWord) {
+            String commandPart = extractCommandAfterWakeWord(normalized);
+            if (commandPart == null) {
+                log.debug("Фраза без активационного слова 'Сирена': {}", phrase);
+                return false;
+            }
+            if (commandPart.isEmpty()) {
+                log.info("Активационное слово услышано");
+                executor.speak("Слушаю");
+                return true;
+            }
+            normalized = commandPart;
+        }
+
+        Optional<VoiceCommand> command = findCommandByPhrase(normalized);
+
+        if (!listeningEnabled) {
+            if (command.isPresent() && "resume_listening".equalsIgnoreCase(command.get().getActionPayload())) {
+                listeningEnabled = true;
+                historyProvider.saveHistory(command.get(), "resumeListening", "SUCCESS");
+                log.info("Прослушивание возобновлено");
+                executor.speak("Слушаю команды");
+                return true;
+            }
+            log.debug("Прослушивание на паузе, игнорирую: {}", phrase);
+            return false;
+        }
+
         long now = System.currentTimeMillis();
         if (normalized.equals(lastPhrase) && (now - lastPhraseTime) < 2500L) {
             log.debug("Игнорирую повторное срабатывание фразы '{}'", phrase);
             return false;
         }
-        lastPhrase = normalized;
-        lastPhraseTime = now;
 
-        Optional<VoiceCommand> command = findCommandByPhrase(phrase);
         if (command.isPresent()) {
-            historyProvider.saveHistory(command.get(), "executeVoicePhrase", "SUCCESS");
             String payload = command.get().getActionPayload();
 
+            if ("pause_listening".equalsIgnoreCase(payload)) {
+                listeningEnabled = false;
+                lastPhrase = normalized;
+                lastPhraseTime = now;
+                historyProvider.saveHistory(command.get(), "pauseListening", "SUCCESS");
+                log.info("Прослушивание приостановлено");
+                executor.speak("Прослушивание приостановлено. Скажите Сирена слушай, чтобы продолжить");
+                return true;
+            }
+
+            if ("resume_listening".equalsIgnoreCase(payload)) {
+                listeningEnabled = true;
+                lastPhrase = normalized;
+                lastPhraseTime = now;
+                historyProvider.saveHistory(command.get(), "resumeListening", "SUCCESS");
+                log.info("Прослушивание уже активно");
+                executor.speak("Слушаю команды");
+                return true;
+            }
+
+            lastPhrase = normalized;
+            lastPhraseTime = now;
+            historyProvider.saveHistory(command.get(), "executeVoicePhrase", "SUCCESS");
+
             if ("volume_set:dynamic".equalsIgnoreCase(payload)) {
-                Integer volume = extractVolume(phrase);
+                Integer volume = extractVolume(normalized);
                 if (volume != null) {
                     executor.setVolume(volume);
                 } else {
                     executor.speak("Не поняла громкость. Скажите число от 0 до 100");
                 }
             } else if ("volume_up".equalsIgnoreCase(payload) || "volume_down".equalsIgnoreCase(payload)) {
-                Integer step = extractVolume(phrase);
+                Integer step = extractVolume(normalized);
                 int delta = step != null ? step : 10;
                 if ("volume_down".equalsIgnoreCase(payload)) {
                     delta = -delta;
@@ -191,7 +314,8 @@ public class SirenaClient {
             }
             return true;
         }
-        log.warn("Команда '{}' не найдена в базе", phrase);
+
+        log.warn("Команда '{}' не найдена в базе", normalized);
         return false;
     }
 
@@ -259,13 +383,18 @@ public class SirenaClient {
         return null;
     }
 
+    /**
+     * Запускает бесконечный голосовой цикл прослушивания микрофона
+     * с активационным словом «Сирена».
+     */
     public void startVoiceLoop() {
         SpeechRecognizer recognizer = new SpeechRecognizer();
 
-        List<String> aliases = provider.getAllRecords().stream()
-                .filter(VoiceCommand.class::isInstance)
-                .map(VoiceCommand.class::cast)
-                .filter(c -> c.getTriggerPhrase() != null)
+        if (cachedCommands.isEmpty()) {
+            refreshCommandCache();
+        }
+
+        List<String> aliases = cachedCommands.stream()
                 .flatMap(c -> Arrays.stream(c.getTriggerPhrase().split("\\|")))
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())
@@ -273,7 +402,10 @@ public class SirenaClient {
                 .collect(Collectors.toList());
 
         recognizer.initGrammar(aliases);
-        log.info("Sirena ассистент запущен. Ожидание голосовой команды...");
+        requireWakeWord = true;
+        listeningEnabled = true;
+        log.info("Sirena ассистент запущен. Для команд начинайте фразу со слова 'Сирена'");
+        log.info("Для паузы: 'Сирена стоп'. Для продолжения: 'Сирена слушай'");
 
         try {
             while (!Thread.currentThread().isInterrupted()) {

@@ -1,0 +1,38 @@
+{
+	"folders": {},
+	"connections": {
+		"h2_embedded_v3-1a2a97b5cf9-75916d422daf3820": {
+			"provider": "h2",
+			"driver": "h2_embedded_v3",
+			"name": "H2 Embedded@sirena_db.mv.db",
+			"save-password": true,
+			"configuration": {
+				"database": "C:\\Users\\Astrena\\OneDrive\\Изображения\\SIRENA project\\Sirena Project\\data\\sirena_db.mv.db",
+				"url": "jdbc:h2:C:\\Users\\Astrena\\OneDrive\\Изображения\\SIRENA project\\Sirena Project\\data\\sirena_db.mv.db",
+				"configurationType": "MANUAL",
+				"type": "dev",
+				"auth-model": "native"
+			}
+		}
+	},
+	"connection-types": {
+		"dev": {
+			"name": "Development",
+			"color": "255,255,255",
+			"colorDark": "255,255,255",
+			"description": "Regular development database",
+			"auto-commit": true,
+			"confirm-execute": false,
+			"confirm-data-change": false,
+			"smart-commit": false,
+			"smart-commit-recover": true,
+			"auto-close-transactions": true,
+			"close-transactions-period": 1800,
+			"auto-close-connections": true,
+			"close-connections-period": 14400,
+			"security": {
+				"permission-restrictions": []
+			}
+		}
+	}
+}

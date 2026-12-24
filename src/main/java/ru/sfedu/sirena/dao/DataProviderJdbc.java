@@ -14,14 +14,30 @@ import java.util.Optional;
 public class DataProviderJdbc implements IDataProvider {
     private static final Logger log = LogManager.getLogger(DataProviderJdbc.class);
     private final ObjectMapper mapper = new ObjectMapper();
+    private final String jdbcUrl;
+    private final String jdbcUser;
+    private final String jdbcPassword;
 
     public DataProviderJdbc() {
+        this(System.getProperty("sirena.jdbc.url", Constants.JDBC_URL),
+                Constants.JDBC_USER,
+                Constants.JDBC_PASSWORD);
+    }
+
+    public DataProviderJdbc(String jdbcUrl) {
+        this(jdbcUrl, Constants.JDBC_USER, Constants.JDBC_PASSWORD);
+    }
+
+    public DataProviderJdbc(String jdbcUrl, String jdbcUser, String jdbcPassword) {
+        this.jdbcUrl = jdbcUrl;
+        this.jdbcUser = jdbcUser;
+        this.jdbcPassword = jdbcPassword;
         initDataSource();
     }
 
     @Override
     public void initDataSource() {
-        try (Connection conn = DriverManager.getConnection(Constants.JDBC_URL, Constants.JDBC_USER, Constants.JDBC_PASSWORD);
+        try (Connection conn = DriverManager.getConnection(jdbcUrl, jdbcUser, jdbcPassword);
              Statement st = conn.createStatement()) {
             st.execute("CREATE TABLE IF NOT EXISTS entities (" +
                     "id BIGINT PRIMARY KEY, " +
@@ -36,7 +52,7 @@ public class DataProviderJdbc implements IDataProvider {
     public boolean saveRecord(BaseEntity entity) {
         String updateSql = "UPDATE entities SET entity_type = ?, payload = ? WHERE id = ?";
         String insertSql = "INSERT INTO entities (id, entity_type, payload) VALUES (?, ?, ?)";
-        try (Connection conn = DriverManager.getConnection(Constants.JDBC_URL, Constants.JDBC_USER, Constants.JDBC_PASSWORD)) {
+        try (Connection conn = DriverManager.getConnection(jdbcUrl, jdbcUser, jdbcPassword)) {
             String type = entity.getClass().getSimpleName();
             String payload = mapper.writeValueAsString(entity);
 
@@ -44,8 +60,7 @@ public class DataProviderJdbc implements IDataProvider {
                 psUpdate.setString(1, type);
                 psUpdate.setString(2, payload);
                 psUpdate.setLong(3, entity.getId());
-                int updated = psUpdate.executeUpdate();
-                if (updated > 0) {
+                if (psUpdate.executeUpdate() > 0) {
                     return true;
                 }
             }
@@ -66,7 +81,7 @@ public class DataProviderJdbc implements IDataProvider {
     @Override
     public boolean deleteRecord(Long id) {
         String sql = "DELETE FROM entities WHERE id = ?";
-        try (Connection conn = DriverManager.getConnection(Constants.JDBC_URL, Constants.JDBC_USER, Constants.JDBC_PASSWORD);
+        try (Connection conn = DriverManager.getConnection(jdbcUrl, jdbcUser, jdbcPassword);
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setLong(1, id);
             return ps.executeUpdate() > 0;
@@ -79,7 +94,7 @@ public class DataProviderJdbc implements IDataProvider {
     @Override
     public Optional<BaseEntity> getRecordById(Long id) {
         String sql = "SELECT entity_type, payload FROM entities WHERE id = ?";
-        try (Connection conn = DriverManager.getConnection(Constants.JDBC_URL, Constants.JDBC_USER, Constants.JDBC_PASSWORD);
+        try (Connection conn = DriverManager.getConnection(jdbcUrl, jdbcUser, jdbcPassword);
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setLong(1, id);
             try (ResultSet rs = ps.executeQuery()) {
@@ -102,7 +117,7 @@ public class DataProviderJdbc implements IDataProvider {
     public List<BaseEntity> getAllRecords() {
         List<BaseEntity> list = new ArrayList<>();
         String sql = "SELECT entity_type, payload FROM entities";
-        try (Connection conn = DriverManager.getConnection(Constants.JDBC_URL, Constants.JDBC_USER, Constants.JDBC_PASSWORD);
+        try (Connection conn = DriverManager.getConnection(jdbcUrl, jdbcUser, jdbcPassword);
              Statement st = conn.createStatement();
              ResultSet rs = st.executeQuery(sql)) {
             while (rs.next()) {

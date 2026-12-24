@@ -25,6 +25,10 @@ public class ConfigUtils {
     private static final Logger log = LogManager.getLogger(ConfigUtils.class);
     public static final String CONFIG_SYS_PROP = "config";
 
+    /**
+     * Возвращает путь к активному конфигурационному файлу (с учётом -Dconfig).
+     * @return путь к конфигу
+     */
     public static String getConfigPath() {
         String sys = System.getProperty(CONFIG_SYS_PROP);
         if (sys != null && !sys.trim().isEmpty()) {
@@ -58,6 +62,11 @@ public class ConfigUtils {
         return f;
     }
 
+    /**
+     * Загружает .properties-файл в UTF-8.
+     * @param path путь к файлу
+     * @return Properties (пустой, если файла нет)
+     */
     public static Properties loadProperties(String path) {
         Properties props = new Properties();
         File file = resolveFile(path);
@@ -74,6 +83,11 @@ public class ConfigUtils {
         return props;
     }
 
+    /**
+     * Читает список планет из properties.
+     * @param path путь
+     * @return список строк
+     */
     public static List<String> getPlanetsFromProperties(String path) {
         Properties props = loadProperties(path);
         String raw = props.getProperty("planets", "");
@@ -83,6 +97,11 @@ public class ConfigUtils {
                 .collect(Collectors.toList());
     }
 
+    /**
+     * Читает соответствие номер-месяц из properties.
+     * @param path путь
+     * @return Map<Integer, String>
+     */
     public static Map<Integer, String> getMonthsFromProperties(String path) {
         Properties props = loadProperties(path);
         String raw = props.getProperty("months", "");
@@ -99,6 +118,11 @@ public class ConfigUtils {
                 ));
     }
 
+    /**
+     * Читает соответствие номер-месяц из properties.
+     * @param path путь
+     * @return Map<Integer, String>
+     */
     public static List<String> getPlanetsFromYaml(String path) {
         List<String> result = new ArrayList<>();
         boolean inPlanets = false;
@@ -127,6 +151,11 @@ public class ConfigUtils {
         return result;
     }
 
+    /**
+     * Читает месяцы из YAML.
+     * @param path путь
+     * @return Map<Integer, String>
+     */
     public static Map<Integer, String> getMonthsFromYaml(String path) {
         Map<Integer, String> result = new LinkedHashMap<>();
         boolean inMonths = false;
@@ -158,6 +187,11 @@ public class ConfigUtils {
         return result;
     }
 
+    /**
+     * Читает список планет из XML.
+     * @param path путь
+     * @return список строк
+     */
     public static List<String> getPlanetsFromXml(String path) {
         List<String> result = new ArrayList<>();
         File file = resolveFile(path);
@@ -173,6 +207,11 @@ public class ConfigUtils {
         return result;
     }
 
+    /**
+     * Читает месяцы из XML.
+     * @param path путь
+     * @return Map<Integer, String>
+     */
     public static Map<Integer, String> getMonthsFromXml(String path) {
         Map<Integer, String> result = new LinkedHashMap<>();
         File file = resolveFile(path);

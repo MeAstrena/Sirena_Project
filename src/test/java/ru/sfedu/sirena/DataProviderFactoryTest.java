@@ -18,12 +18,19 @@ import java.io.FileWriter;
 public class DataProviderFactoryTest {
     private static final Logger log = LogManager.getLogger(DataProviderFactoryTest.class);
 
+    private File tempConfigCsv;
     private File tempConfigXml;
     private File tempConfigJdbc;
 
     @Before
     public void setUp() throws Exception {
         System.clearProperty(ConfigUtils.CONFIG_SYS_PROP);
+        System.setProperty("sirena.jdbc.url", "jdbc:h2:mem:sirena_factory_test;DB_CLOSE_DELAY=-1");
+
+        tempConfigCsv = File.createTempFile("config_csv", ".properties");
+        try (FileWriter w = new FileWriter(tempConfigCsv)) {
+            w.write("db.path=csv\n");
+        }
 
         tempConfigXml = File.createTempFile("config_xml", ".properties");
         try (FileWriter w = new FileWriter(tempConfigXml)) {
@@ -39,6 +46,8 @@ public class DataProviderFactoryTest {
     @After
     public void tearDown() {
         System.clearProperty(ConfigUtils.CONFIG_SYS_PROP);
+        System.clearProperty("sirena.jdbc.url");
+        deleteTemp(tempConfigCsv);
         deleteTemp(tempConfigXml);
         deleteTemp(tempConfigJdbc);
     }
@@ -93,11 +102,13 @@ public class DataProviderFactoryTest {
 
     @Test
     public void testNullProviderUsesDefaultConfigCsv() {
+        System.setProperty(ConfigUtils.CONFIG_SYS_PROP, tempConfigCsv.getAbsolutePath());
         Assert.assertTrue(DataProviderFactory.getProvider(null) instanceof DataProviderCsv);
     }
 
     @Test
     public void testEmptyProviderUsesDefaultConfigCsv() {
+        System.setProperty(ConfigUtils.CONFIG_SYS_PROP, tempConfigCsv.getAbsolutePath());
         Assert.assertTrue(DataProviderFactory.getProvider("   ") instanceof DataProviderCsv);
     }
 

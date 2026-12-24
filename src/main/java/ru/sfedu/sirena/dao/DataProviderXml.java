@@ -23,10 +23,16 @@ import java.util.stream.Collectors;
 public class DataProviderXml implements IDataProvider {
     private static final Logger log = LogManager.getLogger(DataProviderXml.class);
 
+    /**
+     * {@inheritDoc}
+     */
     public DataProviderXml() {
         initDataSource();
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public void initDataSource() {
         File file = new File(Constants.XML_FILE_PATH);
@@ -44,6 +50,9 @@ public class DataProviderXml implements IDataProvider {
         }
     }
 
+    /**
+     * {@inheritDoc}
+     */
     private void saveDocument(Document doc) throws Exception {
         Transformer transformer = TransformerFactory.newInstance().newTransformer();
         transformer.setOutputProperty(OutputKeys.INDENT, "yes");
@@ -51,6 +60,9 @@ public class DataProviderXml implements IDataProvider {
         transformer.transform(new DOMSource(doc), new StreamResult(new File(Constants.XML_FILE_PATH)));
     }
 
+    /**
+     * {@inheritDoc}
+     */
     private List<BaseEntity> readAllInternal() {
         List<BaseEntity> list = new ArrayList<>();
         File file = new File(Constants.XML_FILE_PATH);
@@ -72,6 +84,9 @@ public class DataProviderXml implements IDataProvider {
         return list;
     }
 
+    /**
+     * {@inheritDoc}
+     */
     private BaseEntity parseElement(Element el) {
         String type = el.getAttribute("type");
         long id = Long.parseLong(getTagText(el, "id", "0"));
@@ -104,6 +119,9 @@ public class DataProviderXml implements IDataProvider {
         }
     }
 
+    /**
+     * {@inheritDoc}
+     */
     private String getTagText(Element parent, String tagName, String defaultVal) {
         NodeList nl = parent.getElementsByTagName(tagName);
         if (nl.getLength() > 0 && nl.item(0) != null) {
@@ -112,6 +130,9 @@ public class DataProviderXml implements IDataProvider {
         return defaultVal;
     }
 
+    /**
+     * {@inheritDoc}
+     */
     private void writeAllInternal(List<BaseEntity> list) throws Exception {
         Document doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().newDocument();
         Element root = doc.createElement("entities");
@@ -143,12 +164,18 @@ public class DataProviderXml implements IDataProvider {
         saveDocument(doc);
     }
 
+    /**
+     * {@inheritDoc}
+     */
     private void addTag(Document doc, Element parent, String name, String value) {
         Element tag = doc.createElement(name);
         tag.setTextContent(value != null ? value : "");
         parent.appendChild(tag);
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public boolean saveRecord(BaseEntity entity) {
         try {
@@ -163,6 +190,9 @@ public class DataProviderXml implements IDataProvider {
         }
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public boolean deleteRecord(Long id) {
         try {
@@ -178,6 +208,9 @@ public class DataProviderXml implements IDataProvider {
         }
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public Optional<BaseEntity> getRecordById(Long id) {
         return readAllInternal().stream()
@@ -185,6 +218,9 @@ public class DataProviderXml implements IDataProvider {
                 .findFirst();
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public List<BaseEntity> getAllRecords() {
         return readAllInternal();

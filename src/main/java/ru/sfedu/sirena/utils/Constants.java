@@ -7,7 +7,6 @@ public class Constants {
     public static final String XML_FILE_PATH = "data/voice_commands.xml";
     public static final String JSON_HISTORY_PATH = "data/history.json";
     public static final String ACTOR_SYSTEM = "system";
-    public static final String JDBC_URL = "jdbc:h2:file:./data/sirena_db;AUTO_SERVER=TRUE";
-    public static final String JDBC_USER = "sa";
+    public static final String JDBC_URL = "jdbc:h2:file:C:/SirenaData/sirena_db;AUTO_SERVER=TRUE";    public static final String JDBC_USER = "sa";
     public static final String JDBC_PASSWORD = "";
 }

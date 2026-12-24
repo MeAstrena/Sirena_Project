@@ -36,6 +36,11 @@ public class MongoHistoryProvider {
         return db.getCollection(COLLECTION_NAME);
     }
 
+    /**
+     * Сериализует объект в JSON.
+     * @param entity объект
+     * @return JSON-строка
+     */
     public String objectToJson(Object entity) {
         try {
             return mapper.writeValueAsString(entity);
@@ -45,6 +50,13 @@ public class MongoHistoryProvider {
         }
     }
 
+    /**
+     * Десериализует JSON в объект указанного класса.
+     * @param json JSON-строка
+     * @param tClass целевой класс
+     * @param <T> тип результата
+     * @return объект
+     */
     public <T> T jsonToObject(String json, Class<T> tClass) {
         try {
             return mapper.readValue(json, tClass);
@@ -54,6 +66,13 @@ public class MongoHistoryProvider {
         }
     }
 
+    /**
+     * Преобразует список Map в список объектов.
+     * @param map список Map
+     * @param tClass целевой класс
+     * @param <T> тип элементов
+     * @return список объектов
+     */
     public <T> List<T> jsonArrayToObjectList(List<Map<String, Object>> map, Class<T> tClass) {
         try {
             CollectionType listType = mapper.getTypeFactory()
@@ -65,6 +84,12 @@ public class MongoHistoryProvider {
         }
     }
 
+    /**
+     * Сохраняет запись истории изменения объекта в MongoDB.
+     * @param entity объект
+     * @param methodName имя метода
+     * @param status SUCCESS или FAULT
+     */
     public void saveHistory(BaseEntity entity, String methodName, String status) {
         try {
             HistoryContent history = new HistoryContent();
@@ -92,6 +117,10 @@ public class MongoHistoryProvider {
         }
     }
 
+    /**
+     * Возвращает всю историю из MongoDB.
+     * @return список записей истории
+     */
     public List<HistoryContent> getAllHistory() {
         List<HistoryContent> result = new ArrayList<>();
         try {

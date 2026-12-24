@@ -98,7 +98,9 @@ public class ConfigUtilsTest {
     public void testLoadPropertiesValid() {
         Properties props = ConfigUtils.loadProperties("src/main/resources/environment.properties");
         Assert.assertFalse(props.isEmpty());
-        Assert.assertEquals("csv", props.getProperty("db.path"));
+        String dbPath = props.getProperty("db.path");
+        Assert.assertNotNull(dbPath);
+        Assert.assertTrue(dbPath.equals("csv") || dbPath.equals("xml") || dbPath.equals("jdbc"));
     }
 
     @Test

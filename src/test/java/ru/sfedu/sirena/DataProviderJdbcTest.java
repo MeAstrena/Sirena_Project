@@ -2,7 +2,9 @@ package ru.sfedu.sirena;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.junit.After;
 import org.junit.Assert;
+import org.junit.Before;
 import org.junit.Test;
 import ru.sfedu.sirena.dao.DataProviderJdbc;
 import ru.sfedu.sirena.model.BaseEntity;
@@ -16,6 +18,16 @@ import java.util.Optional;
 
 public class DataProviderJdbcTest extends TestBase {
     private static final Logger log = LogManager.getLogger(DataProviderJdbcTest.class);
+
+    @Before
+    public void setUp() {
+        System.setProperty("sirena.jdbc.url", "jdbc:h2:mem:sirena_jdbc_test;DB_CLOSE_DELAY=-1");
+    }
+
+    @After
+    public void tearDown() {
+        System.clearProperty("sirena.jdbc.url");
+    }
 
     @Test
     public void testInitDataSource() {

@@ -42,6 +42,7 @@ open_telegram=C:/.../Telegram.exe
 
 3. Голосовые команды
 --------------------
+Голосовое управление активируется словом «Сирена».
 Команды хранятся в data/voice_commands.csv (кодировка UTF-8).
 Формат строки: id,VoiceCommand,фразы через |,действие
 
@@ -78,6 +79,8 @@ open_telegram=C:/.../Telegram.exe
 тише                          volume_down
 выключи звук                  mute
 громкость <число>             volume_set:dynamic
+стоп                          pause_listening
+слушай                        resume_listening
 
 Пояснения:
 - «громкость <число>» — можно говорить «громкость 50», «установи громкость пятьдесят»,

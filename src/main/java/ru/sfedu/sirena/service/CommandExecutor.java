@@ -105,10 +105,18 @@ public class CommandExecutor {
     });
     private final AtomicBoolean speaking = new AtomicBoolean(false);
 
+    /**
+     * Проверяет, идёт ли сейчас озвучка.
+     * @return true если ассистент говорит
+     */
     public boolean isSpeaking() {
         return speaking.get();
     }
 
+    /**
+     * Выполняет команду по её текстовому payload.
+     * @param actionPayload действие (open_chrome, screenshot, volume_set:50 и т.д.)
+     */
     public void execute(String actionPayload) {
         if (actionPayload == null || actionPayload.trim().isEmpty()) {
             log.warn("Пустое действие");
@@ -258,6 +266,10 @@ public class CommandExecutor {
         }
     }
 
+    /**
+     * Выполняет цепочку команд, разделённых ";".
+     * @param chain строка режима
+     */
     public void executeMode(String chain) {
         if (chain == null || chain.trim().isEmpty()) return;
         for (String part : chain.split(";")) {
@@ -267,6 +279,10 @@ public class CommandExecutor {
         }
     }
 
+    /**
+     * Открывает приложение: если запущено — разворачивает, иначе запускает.
+     * @param alias имя приложения
+     */
     public void openApplication(String alias) {
         if (alias == null || alias.trim().isEmpty()) return;
 
@@ -547,6 +563,10 @@ public class CommandExecutor {
         }
     }
 
+    /**
+     * Открывает URL в браузере по умолчанию или через системный обработчик.
+     * @param url адрес
+     */
     public void openUrl(String url) {
         if (url == null || url.trim().isEmpty()) return;
         String clean = url.trim();
@@ -720,6 +740,10 @@ public class CommandExecutor {
         return runPowerShellWithOutput(script);
     }
 
+    /**
+     * Устанавливает громкость точно в процентах.
+     * @param level громкость 0..100
+     */
     public void setVolume(int level) {
         int clamped = Math.max(0, Math.min(100, level));
         String val = String.format(Locale.ROOT, "%.2f", clamped / 100.0f);
@@ -729,6 +753,10 @@ public class CommandExecutor {
         speak("Громкость установлена на " + clamped + " процентов");
     }
 
+    /**
+     * Изменяет громкость на указанный процент (положительный — вверх, отрицательный — вниз).
+     * @param deltaPercent величина изменения
+     */
     public void changeVolume(int deltaPercent) {
         if (deltaPercent == 0) return;
         String delta = String.format(Locale.ROOT, "%.2f", deltaPercent / 100.0f);
@@ -755,6 +783,7 @@ public class CommandExecutor {
         log.info("Звук включён");
         speak("Звук включён");
     }
+
     private void adjustBrightness(int delta) {
         String getScript = "(Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightness).CurrentBrightness";
         String currentStr = runPowerShellWithOutput(getScript);
@@ -770,6 +799,10 @@ public class CommandExecutor {
         speak("Яркость " + clamped + " процентов");
     }
 
+    /**
+     * Произносит текст вслух через Windows SAPI (асинхронно).
+     * @param text текст
+     */
     public void speak(String text) {
         if (text == null || text.trim().isEmpty()) return;
         speaking.set(true);

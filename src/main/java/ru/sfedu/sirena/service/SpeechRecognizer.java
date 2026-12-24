@@ -38,6 +38,10 @@ public class SpeechRecognizer {
         }
     }
 
+    /**
+     * Инициализирует распознаватель и грамматику фраз.
+     * @param allowedPhrases список фраз из базы команд
+     */
     public synchronized void initGrammar(List<String> allowedPhrases) {
         closeRecognizer();
         try {
@@ -51,6 +55,9 @@ public class SpeechRecognizer {
         }
     }
 
+    /**
+     * Освобождает ресурсы распознавателя.
+     */
     public synchronized void closeRecognizer() {
         if (recognizer != null) {
             try {
@@ -61,6 +68,10 @@ public class SpeechRecognizer {
         }
     }
 
+    /**
+     * Слушает микрофон и возвращает распознанную фразу.
+     * @return распознанный текст (пустая строка, если ничего не расслышано)
+     */
     public String listenOnce() {
         if (recognizer == null) {
             initGrammar(Collections.emptyList());

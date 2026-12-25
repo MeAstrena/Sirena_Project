@@ -8,7 +8,7 @@
 			"save-password": true,
 			"configuration": {
 				"database": "C:\\Users\\Astrena\\OneDrive\\Изображения\\SIRENA project\\Sirena Project\\data\\sirena_db.mv.db",
-				"url": "jdbc:h2:file:C:/SirenaData/sirena_db;AUTO_SERVER\u003dTRUE",
+				"url": "jdbc:h2:file:F:/SirenaBuild/data/sirena_db",
 				"configurationType": "URL",
 				"type": "dev",
 				"auth-model": "native"
@@ -17,10 +17,10 @@
 	},
 	"connection-types": {
 		"dev": {
-			"name": "Development",
+			"name": "Разработка",
 			"color": "255,255,255",
 			"colorDark": "255,255,255",
-			"description": "Regular development database",
+			"description": "База данных для разработки",
 			"auto-commit": true,
 			"confirm-execute": false,
 			"confirm-data-change": false,

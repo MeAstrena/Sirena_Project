@@ -14,8 +14,13 @@ import javax.sound.sampled.AudioSystem;
 import javax.sound.sampled.DataLine;
 import javax.sound.sampled.TargetDataLine;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
 public class SpeechRecognizer {
     static {
@@ -23,9 +28,26 @@ public class SpeechRecognizer {
     }
 
     private static final Logger log = LogManager.getLogger(SpeechRecognizer.class);
+    private static final Set<String> MISSING_IN_VOSK = Set.of("скрой", "дискорд", "файрфокс");
+    private static final Map<String, String> LATIN_TO_CYR = Map.ofEntries(
+            Map.entry("chrome", "хром"),
+            Map.entry("opera", "опера"),
+            Map.entry("edge", "эдж"),
+            Map.entry("yandex", "яндекс"),
+            Map.entry("browser", "браузер"),
+            Map.entry("firefox", "браузер"),
+            Map.entry("discord", "скотт"),
+            Map.entry("telegram", "телеграм"),
+            Map.entry("notepad", "блокнот"),
+            Map.entry("youtube", "ютуб"),
+            Map.entry("calc", "калькулятор"),
+            Map.entry("calculator", "калькулятор")
+    );
+
     private final Model model;
     private final ObjectMapper objectMapper = new ObjectMapper();
     private Recognizer recognizer;
+    private List<String> grammarPhrases = Collections.emptyList();
 
     public SpeechRecognizer() {
         System.setProperty("jna.encoding", "UTF-8");
@@ -43,15 +65,25 @@ public class SpeechRecognizer {
      * @param allowedPhrases список фраз из базы команд
      */
     public synchronized void initGrammar(List<String> allowedPhrases) {
+        this.grammarPhrases = cleanPhrases(allowedPhrases);
         closeRecognizer();
         try {
-            recognizer = new Recognizer(model, 16000);
-            if (allowedPhrases != null) {
-                log.info("Свободное распознавание запущено (команд в базе: {})", allowedPhrases.size());
+            if (grammarPhrases.isEmpty()) {
+                recognizer = new Recognizer(model, 16000);
+                log.info("Распознавание речи: свободный режим (команд нет)");
+            } else {
+                String grammar = objectMapper.writeValueAsString(grammarPhrases);
+                recognizer = new Recognizer(model, 16000, grammar);
+                log.info("Распознавание речи: грамматика загружена ({} фраз)", grammarPhrases.size());
             }
         } catch (Exception e) {
-            log.error("Ошибка создания распознавателя Vosk", e);
-            recognizer = null;
+            log.error("Ошибка создания распознавателя с грамматикой, fallback на свободный режим", e);
+            try {
+                recognizer = new Recognizer(model, 16000);
+            } catch (Exception ex) {
+                log.error("Не удалось создать распознаватель Vosk", ex);
+                recognizer = null;
+            }
         }
     }
 
@@ -74,7 +106,7 @@ public class SpeechRecognizer {
      */
     public String listenOnce() {
         if (recognizer == null) {
-            initGrammar(Collections.emptyList());
+            initGrammar(grammarPhrases);
         }
         recognizer.reset();
 
@@ -91,58 +123,58 @@ public class SpeechRecognizer {
                 microphone.read(skip, 0, skip.length);
             }
 
-            log.info("SIRENA слушает...");
+            log.debug("SIRENA слушает...");
             byte[] buffer = new byte[4096];
-            String lastPartial = "";
-            long lastSoundTime = System.currentTimeMillis();
-            long startTime = lastSoundTime;
+            StringBuilder collected = new StringBuilder();
+            long startTime = System.currentTimeMillis();
+            long lastSpeechTime = startTime;
 
-            while (System.currentTimeMillis() - startTime < 60000) {
+            while (System.currentTimeMillis() - startTime < 8000) {
                 int bytesRead = microphone.read(buffer, 0, buffer.length);
                 if (bytesRead <= 0) continue;
 
                 if (isSound(buffer, bytesRead)) {
-                    lastSoundTime = System.currentTimeMillis();
+                    lastSpeechTime = System.currentTimeMillis();
                 }
 
                 boolean endOfSpeech = recognizer.acceptWaveForm(buffer, bytesRead);
 
-                String partial = extractField(recognizer.getPartialResult(), "partial");
-                if (!partial.isEmpty() && !partial.equals(lastPartial)) {
-                    lastPartial = partial;
-                    lastSoundTime = System.currentTimeMillis();
-                }
-
                 if (endOfSpeech) {
-                    String full = extractField(recognizer.getResult(), "text");
-                    if (!full.isEmpty()) {
-                        log.info("Распознано: [{}]", full);
+                    String text = extractField(recognizer.getResult(), "text");
+                    if (!text.isEmpty()) {
+                        if (collected.length() > 0) collected.append(" ");
+                        collected.append(text);
+                        log.info("Распознано: [{}]", collected);
                         microphone.stop();
                         microphone.flush();
-                        return full;
+                        return collected.toString().trim();
                     }
                 }
 
-                if (System.currentTimeMillis() - lastSoundTime > 5000) {
-                    String finalText = extractField(recognizer.getFinalResult(), "text");
-                    microphone.stop();
-                    microphone.flush();
-                    if (!finalText.isEmpty()) {
-                        log.info("Распознано: [{}]", finalText);
-                        return finalText;
-                    }
-                    log.debug("Тишина...");
-                    return "";
+                // Быстрое завершение: 1.2 секунды тишины после речи
+                if (collected.length() > 0 && System.currentTimeMillis() - lastSpeechTime > 1200) {
+                    break;
+                }
+                // Если совсем ничего не сказано за 3 секунды после старта
+                if (collected.length() == 0 && System.currentTimeMillis() - lastSpeechTime > 3000) {
+                    break;
                 }
             }
 
             microphone.stop();
             microphone.flush();
-            String finalText = extractField(recognizer.getFinalResult(), "text");
-            if (!finalText.isEmpty()) {
-                log.info("Распознано: [{}]", finalText);
+
+            String tail = extractField(recognizer.getFinalResult(), "text");
+            if (!tail.isEmpty()) {
+                if (collected.length() > 0) collected.append(" ");
+                collected.append(tail);
             }
-            return finalText;
+
+            String result = collected.toString().trim();
+            if (!result.isEmpty()) {
+                log.info("Распознано: [{}]", result);
+            }
+            return result;
         } catch (Exception e) {
             log.error("Ошибка записи с микрофона", e);
             return "";
@@ -157,6 +189,36 @@ public class SpeechRecognizer {
             sum += Math.abs(sample);
         }
         return samples > 0 && (sum / samples) > 150;
+    }
+
+    private List<String> cleanPhrases(List<String> allowedPhrases) {
+        if (allowedPhrases == null || allowedPhrases.isEmpty()) return Collections.emptyList();
+        Set<String> clean = new LinkedHashSet<>();
+        for (String raw : allowedPhrases) {
+            if (raw == null) continue;
+            String fixed = raw.trim().toLowerCase(Locale.ROOT).replace("ё", "е");
+            if (fixed.isEmpty() || fixed.contains("?")) continue;
+
+            String[] tokens = fixed.split("\\s+");
+            List<String> converted = new ArrayList<>();
+            boolean valid = true;
+            boolean hasCyrillic = false;
+
+            for (String token : tokens) {
+                String mapped = LATIN_TO_CYR.getOrDefault(token, token);
+                if (MISSING_IN_VOSK.contains(mapped)) {
+                    valid = false;
+                    break;
+                }
+                if (mapped.matches(".*[а-я].*")) hasCyrillic = true;
+                if (!mapped.matches("[a-z]+")) converted.add(mapped);
+            }
+
+            if (valid && hasCyrillic && !converted.isEmpty()) {
+                clean.add(String.join(" ", converted));
+            }
+        }
+        return new ArrayList<>(clean);
     }
 
     private String extractField(String rawVoskResult, String field) {

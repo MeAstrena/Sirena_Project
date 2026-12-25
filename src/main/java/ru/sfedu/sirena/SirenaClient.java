@@ -5,6 +5,8 @@ import org.apache.logging.log4j.Logger;
 import ru.sfedu.sirena.dao.DataProviderFactory;
 import ru.sfedu.sirena.dao.IDataProvider;
 import ru.sfedu.sirena.dao.MongoHistoryProvider;
+import ru.sfedu.sirena.dao.DataProviderCsv;
+import ru.sfedu.sirena.dao.DataProviderJdbc;
 import ru.sfedu.sirena.model.BaseEntity;
 import ru.sfedu.sirena.model.GameMacro;
 import ru.sfedu.sirena.model.Reminder;
@@ -430,6 +432,29 @@ public class SirenaClient {
         }
     }
 
+    /**
+     * Переносит все записи из CSV в H2 (JDBC).
+     * @return количество перенесённых записей
+     */
+    public int migrateCsvToJdbc() {
+        try {
+            DataProviderCsv csv = new DataProviderCsv();
+            List<BaseEntity> all = csv.getAllRecords();
+            IDataProvider jdbc = new DataProviderJdbc();
+            int count = 0;
+            for (BaseEntity e : all) {
+                if (jdbc.saveRecord(e)) {
+                    count++;
+                }
+            }
+            log.info("Миграция CSV -> JDBC завершена: {} записей", count);
+            return count;
+        } catch (Exception e) {
+            log.error("Ошибка миграции CSV -> JDBC", e);
+            return 0;
+        }
+    }
+
     public static void main(String[] args) {
         enableUtf8Console();
         if (args.length == 0) {
@@ -489,6 +514,9 @@ public class SirenaClient {
                     if (args.length >= 3) {
                         client.executeVoicePhrase(args[2]);
                     }
+                    break;
+                case "migrate":
+                    client.migrateCsvToJdbc();
                     break;
                 default:
                     log.error("Неизвестная операция: {}", operation);

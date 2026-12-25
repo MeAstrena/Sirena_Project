@@ -30,10 +30,10 @@ public class MongoHistoryProvider {
     private static final String DB_NAME = "sirena";
     private static final String COLLECTION_NAME = "history";
 
+    private static final MongoClient MONGO_CLIENT = MongoClients.create(MONGO_URI);
+
     private MongoCollection<Document> getCollection() {
-        MongoClient client = MongoClients.create(MONGO_URI);
-        MongoDatabase db = client.getDatabase(DB_NAME);
-        return db.getCollection(COLLECTION_NAME);
+        return MONGO_CLIENT.getDatabase(DB_NAME).getCollection(COLLECTION_NAME);
     }
 
     /**

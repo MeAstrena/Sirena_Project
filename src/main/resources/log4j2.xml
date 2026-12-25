@@ -11,6 +11,8 @@
         </RollingFile>
     </Appenders>
     <Loggers>
+        <Logger name="org.mongodb" level="warn"/>
+        <Logger name="com.mongodb" level="warn"/>
         <Root level="debug">
             <AppenderRef ref="Console"/>
             <AppenderRef ref="File"/>

@@ -1,5 +1,7 @@
 package ru.sfedu.sirena;
 
+import java.util.Set;
+
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import ru.sfedu.sirena.dao.DataProviderFactory;
@@ -46,9 +48,13 @@ public class SirenaClient {
 
     public SirenaClient(String providerType) {
         this.provider = DataProviderFactory.getProvider(providerType);
+        if (this.provider instanceof DataProviderJdbc) {
+            migrateCsvToJdbc();
+        }
         refreshCommandCache();
         log.debug("SirenaClient[0]: starting application.........");
     }
+
 
     private static void enableUtf8Console() {
         try {
@@ -439,21 +445,41 @@ public class SirenaClient {
     public int migrateCsvToJdbc() {
         try {
             DataProviderCsv csv = new DataProviderCsv();
-            List<BaseEntity> all = csv.getAllRecords();
-            IDataProvider jdbc = new DataProviderJdbc();
+            csv.initDataSource();
+            List<BaseEntity> allCsv = csv.getAllRecords();
+            if (allCsv.isEmpty()) {
+                return 0;
+            }
+
+            IDataProvider jdbc = (this.provider instanceof DataProviderJdbc)
+                    ? this.provider
+                    : new DataProviderJdbc();
+
+            Set<Long> csvIds = allCsv.stream()
+                    .map(BaseEntity::getId)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toSet());
+
+            for (BaseEntity dbEntity : jdbc.getAllRecords()) {
+                if (dbEntity.getId() != null && !csvIds.contains(dbEntity.getId())) {
+                    jdbc.deleteRecord(dbEntity.getId());
+                }
+            }
+
             int count = 0;
-            for (BaseEntity e : all) {
+            for (BaseEntity e : allCsv) {
                 if (jdbc.saveRecord(e)) {
                     count++;
                 }
             }
-            log.info("Миграция CSV -> JDBC завершена: {} записей", count);
+            log.info("Синхронизация CSV -> JDBC завершена: {} записей", count);
             return count;
         } catch (Exception e) {
-            log.error("Ошибка миграции CSV -> JDBC", e);
+            log.error("Ошибка синхронизации CSV -> JDBC", e);
             return 0;
         }
     }
+
 
     public static void main(String[] args) {
         enableUtf8Console();

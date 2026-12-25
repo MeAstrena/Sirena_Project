@@ -7,9 +7,9 @@
 			"name": "H2 Embedded@sirena_db.mv.db",
 			"save-password": true,
 			"configuration": {
-				"database": "C:\\Users\\Astrena\\OneDrive\\Изображения\\SIRENA project\\Sirena Project\\data\\sirena_db.mv.db",
-				"url": "jdbc:h2:file:C:/Users/Astrena/OneDrive/Изображения/SIRENA project/Sirena Project/data/voice_commands.csv",
-				"configurationType": "URL",
+				"database": "C:/Users/Astrena/OneDrive/Изображения/SIRENA project/Sirena Project/data/voice_commands.csv",
+				"url": "jdbc:h2:C:/Users/Astrena/OneDrive/Изображения/SIRENA project/Sirena Project/data/voice_commands.csv",
+				"configurationType": "MANUAL",
 				"type": "dev",
 				"auth-model": "native"
 			},

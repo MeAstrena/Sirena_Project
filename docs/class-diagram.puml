@@ -1,0 +1,325 @@
+@startuml Sirena - Диаграмма классов
+
+skinparam classAttributeFontColor white
+skinparam backgroundColor #1E1E1E
+skinparam shadowing false
+skinparam linetype ortho
+skinparam defaultFontName "Consolas"
+skinparam roundcorner 10
+
+' ==================== MODEL ====================
+package "model" {
+  class BaseEntity {
+    - Long id
+    + BaseEntity()
+    + BaseEntity(Long)
+    + getId(): Long
+    + setId(Long): void
+  }
+
+  class VoiceCommand {
+    - String triggerPhrase
+    - String actionPayload
+    + VoiceCommand()
+    + VoiceCommand(Long, String, String)
+    + getTriggerPhrase(): String
+    + setTriggerPhrase(String): void
+    + getActionPayload(): String
+    + setActionPayload(String): void
+  }
+
+  class GameMacro {
+    - String macroName
+    + GameMacro()
+    + GameMacro(Long, String)
+    + getMacroName(): String
+    + setMacroName(String): void
+  }
+
+  class MacroStep {
+    - Integer stepOrder
+    - String keySequence
+    + MacroStep()
+    + MacroStep(Long, Integer, String)
+    + getStepOrder(): Integer
+    + setStepOrder(Integer): void
+    + getKeySequence(): String
+    + setKeySequence(String): void
+  }
+
+  class Reminder {
+    - String taskText
+    - String triggerTime
+    + Reminder()
+    + Reminder(Long, String, String)
+    + getTaskText(): String
+    + setTaskText(String): void
+    + getTriggerTime(): String
+    + setTriggerTime(String): void
+  }
+
+  class HistoryContent {
+    - String id
+    - String className
+    - LocalDateTime createdDate
+    - String actor
+    - String methodName
+    - String objectJson
+    - String status
+    + HistoryContent()
+    + getId(): String
+    + setId(String): void
+    + getClassName(): String
+    + setClassName(String): void
+    + getCreatedDate(): LocalDateTime
+    + setCreatedDate(LocalDateTime): void
+    + getActor(): String
+    + setActor(String): void
+    + getMethodName(): String
+    + setMethodName(String): void
+    + getObjectJson(): String
+    + setObjectJson(String): void
+    + getStatus(): String
+    + setStatus(String): void
+  }
+}
+
+' ==================== DAO ====================
+package "dao" {
+  interface IDataProvider {
+    + initDataSource(): void
+    + saveRecord(BaseEntity): boolean
+    + deleteRecord(Long): boolean
+    + getRecordById(Long): Optional<BaseEntity>
+    + getAllRecords(): List<BaseEntity>
+  }
+
+  class DataProviderCsv {
+    - Logger log
+    - String csvFilePath
+    + DataProviderCsv()
+    + initDataSource(): void
+    + saveRecord(BaseEntity): boolean
+    + deleteRecord(Long): boolean
+    + getRecordById(Long): Optional<BaseEntity>
+    + getAllRecords(): List<BaseEntity>
+    + parseLine(String[]): BaseEntity
+    + uploadFile(String): void
+  }
+
+  class DataProviderXml {
+    - Logger log
+    - String xmlFilePath
+    + DataProviderXml()
+    + initDataSource(): void
+    + saveRecord(BaseEntity): boolean
+    + deleteRecord(Long): boolean
+    + getRecordById(Long): Optional<BaseEntity>
+    + getAllRecords(): List<BaseEntity>
+    + readAllInternal(): List<BaseEntity>
+    + writeAllInternal(List<BaseEntity>): void
+  }
+
+  class DataProviderJdbc {
+    - Logger log
+    - ObjectMapper mapper
+    - String jdbcUrl
+    - String jdbcUser
+    - String jdbcPassword
+    + DataProviderJdbc()
+    + DataProviderJdbc(String)
+    + DataProviderJdbc(String, String, String)
+    + initDataSource(): void
+    + saveRecord(BaseEntity): boolean
+    + deleteRecord(Long): boolean
+    + getRecordById(Long): Optional<BaseEntity>
+    + getAllRecords(): List<BaseEntity>
+    + resolveClass(String): Class<? extends BaseEntity>
+  }
+
+  class DataProviderFactory {
+    - Logger log
+    + getProvider(String): IDataProvider
+  }
+
+  class MongoHistoryProvider {
+    - Logger log
+    - ObjectMapper mapper
+    - MongoClient mongoClient
+    - String dbName
+    - String collectionName
+    + MongoHistoryProvider()
+    + objectToJson(Object): String
+    + jsonToObject(String, Class<T>): T
+    + jsonArrayToObjectList(List<Map<String, Object>>, Class<T>): List<T>
+    + saveHistory(BaseEntity, String, String): void
+    + getAllHistory(): List<HistoryContent>
+  }
+}
+
+' ==================== SERVICE ====================
+package "service" {
+  class SpeechRecognizer {
+    - Logger log
+    - Model model
+    - ObjectMapper objectMapper
+    - Recognizer recognizer
+    - List<String> grammarPhrases
+    + SpeechRecognizer()
+    + initGrammar(List<String>): void
+    + closeRecognizer(): void
+    + listenOnce(): String
+  }
+
+  class CommandExecutor {
+    - Logger log
+    - AppFinder appFinder
+    - ExecutorService ttsExecutor
+    - AtomicBoolean speaking
+    + CommandExecutor()
+    + isSpeaking(): boolean
+    + execute(String): void
+    + executeMode(String): void
+    + openApplication(String): void
+    + minimizeApplication(String): void
+    + closeApplication(String): void
+    + setVolume(int): void
+    + changeVolume(int): void
+    + muteSound(): void
+    + unmuteSound(): void
+    + setBrightness(int): void
+    + speak(String): void
+    + takeScreenshot(): void
+    + searchInBrowser(String): void
+    + openUrl(String): void
+    + pressKeySequence(String): void
+    + sayCurrentTime(): void
+    + sayWeather(): void
+  }
+
+  class AppFinder {
+    - Logger log
+    - Map<String, String> knownExecutables
+    + AppFinder()
+    + findAndSaveApp(String): Optional<String>
+    + searchOnDisk(String): Optional<String>
+    + savePathToConfig(String, String): void
+  }
+}
+
+' ==================== UTILS ====================
+package "utils" {
+  class ConfigUtils {
+    - Logger log
+    - String configPath
+    + ConfigUtils()
+    + getConfigPath(): String
+    + loadProperties(String): Properties
+    + getPlanetsFromProperties(String): List<String>
+    + getMonthsFromProperties(String): Map<Integer, String>
+    + getPlanetsFromYaml(String): List<String>
+    + getMonthsFromYaml(String): Map<Integer, String>
+    + getPlanetsFromXml(String): List<String>
+    + getMonthsFromXml(String): Map<Integer, String>
+  }
+
+  class Constants {
+    + String CONFIG_SYS_PROP
+    + String DEFAULT_CONFIG_PATH
+    + String CSV_FILE_PATH
+    + String XML_FILE_PATH
+    + String JSON_HISTORY_PATH
+    + String ACTOR_SYSTEM
+    + String JDBC_URL
+    + String JDBC_USER
+    + String JDBC_PASSWORD
+  }
+}
+
+' ==================== MAIN ====================
+class SirenaClient {
+  - Logger log
+  - IDataProvider provider
+  - MongoHistoryProvider historyProvider
+  - CommandExecutor executor
+  - List<VoiceCommand> cachedCommands
+  - String lastPhrase
+  - long lastPhraseTime
+  - boolean requireWakeWord
+  - volatile boolean listeningEnabled
+  + SirenaClient(String)
+  + saveCommand(String, String): boolean
+  + saveMacro(String): boolean
+  + saveReminder(String, String): boolean
+  + getRecordById(Long): Optional<BaseEntity>
+  + deleteRecord(Long): boolean
+  + getAllRecords(): List<BaseEntity>
+  + findCommandByPhrase(String): Optional<VoiceCommand>
+  + executeVoicePhrase(String): boolean
+  + startVoiceLoop(): void
+  + migrateCsvToJdbc(): int
+  + main(String[]): void
+}
+
+class SirenaException {
+  + SirenaException(String)
+  + SirenaException(String, Throwable)
+}
+
+' ==================== RELATIONSHIPS ====================
+SirenaClient --> IDataProvider : uses (1)
+SirenaClient --> MongoHistoryProvider : uses (1)
+SirenaClient --> CommandExecutor : uses (1)
+SirenaClient --> VoiceCommand : manages (1..*)
+
+IDataProvider <|-- DataProviderCsv : implements
+IDataProvider <|-- DataProviderXml : implements
+IDataProvider <|-- DataProviderJdbc : implements
+
+DataProviderFactory ..> IDataProvider : creates
+
+DataProviderCsv --> BaseEntity : stores
+DataProviderXml --> BaseEntity : stores
+DataProviderJdbc --> BaseEntity : stores
+
+CommandExecutor --> AppFinder : uses (1)
+CommandExecutor --> SpeechRecognizer : uses (1)
+CommandExecutor --> ConfigUtils : uses (1)
+
+MongoHistoryProvider --> HistoryContent : stores
+MongoHistoryProvider --> BaseEntity : receives
+
+SpeechRecognizer --> VoiceCommand : uses grammar
+
+ConfigUtils --> Constants : references
+
+SirenaException -|> java.lang.Exception : extends
+
+EntityBase <|-- VoiceCommand : extends
+EntityBase <|-- GameMacro : extends
+EntityBase <|-- MacroStep : extends
+EntityBase <|-- Reminder : extends
+
+note right of SirenaClient
+  Главный класс приложения
+  - Точка входа (main)
+  - Голосовой цикл
+  - Управление командами
+end note
+
+note bottom of IDataProvider
+  Интерфейс для работы
+  с различными хранилищами:
+  CSV, XML, JDBC
+end note
+
+note bottom of CommandExecutor
+  Выполнение системных команд:
+  - Управление приложениями
+  - Громкость/яркость
+  - Скриншоты
+  - TTS (озвучка)
+  - Клавиатура/мышь
+end note
+
+@enduml

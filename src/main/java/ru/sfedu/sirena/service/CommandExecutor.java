@@ -821,6 +821,7 @@ public class CommandExecutor {
         int clamped = Math.max(0, Math.min(100, level));
         String script = "Invoke-CimMethod -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods " +
                 "-MethodName WmiSetBrightness -Arguments @{ Brightness = " + clamped + "; Timeout = 1 }";
+        runPowerShell(script);
         log.info("Яркость установлена на {}%", clamped);
         speak("Яркость " + clamped + " процентов");
     }
@@ -887,20 +888,26 @@ public class CommandExecutor {
         }
     }
 
-    private void runPowerShell(String script) {
+    private String runPowerShell(String script) {
         Process process = null;
         try {
             String encoded = encodePowerShell(script);
             ProcessBuilder pb = new ProcessBuilder("powershell", "-NoProfile", "-EncodedCommand", encoded);
             pb.redirectErrorStream(true);
             process = pb.start();
+            String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
             process.waitFor(10, TimeUnit.SECONDS);
+            if (process.exitValue() != 0) {
+                log.error("PowerShell exit={} output={}", process.exitValue(), output.trim());
+            } else if (!output.trim().isEmpty()) {
+                log.debug("PowerShell: {}", output.trim());
+            }
+            return output;
         } catch (Exception e) {
             log.error("Ошибка выполнения PowerShell", e);
+            return "";
         } finally {
-            if (process != null && process.isAlive()) {
-                process.destroy();
-            }
+            if (process != null && process.isAlive()) process.destroy();
         }
     }
 

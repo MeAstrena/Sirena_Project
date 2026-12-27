@@ -811,7 +811,8 @@ public class CommandExecutor {
     }
 
     private void adjustBrightness(int delta) {
-        String getScript = "(Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightness).CurrentBrightness";
+        String getScript = "$ProgressPreference='SilentlyContinue'; " +
+                "(Get-WmiObject -Namespace root/WMI -ClassName WmiMonitorBrightness).CurrentBrightness";
         String currentStr = runPowerShellWithOutput(getScript);
         int current = parseIntSafe(currentStr);
         setBrightness(Math.max(0, Math.min(100, current + delta)));
@@ -819,8 +820,9 @@ public class CommandExecutor {
 
     public void setBrightness(int level) {
         int clamped = Math.max(0, Math.min(100, level));
-        String script = "Invoke-CimMethod -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods " +
-                "-MethodName WmiSetBrightness -Arguments @{ Brightness = " + clamped + "; Timeout = 1 }";
+        String script = "$ProgressPreference='SilentlyContinue'; " +
+                "$m = Get-WmiObject -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods; " +
+                "$m.WmiSetBrightness(1, " + clamped + ")";
         runPowerShell(script);
         log.info("Яркость установлена на {}%", clamped);
         speak("Яркость " + clamped + " процентов");
@@ -869,6 +871,7 @@ public class CommandExecutor {
     }
 
     private String runPowerShellWithOutput(String script) {
+        script = "$ProgressPreference='SilentlyContinue'; " + script;
         Process process = null;
         try {
             String encoded = encodePowerShell(script);
@@ -889,6 +892,7 @@ public class CommandExecutor {
     }
 
     private String runPowerShell(String script) {
+        script = "$ProgressPreference='SilentlyContinue'; " + script;
         Process process = null;
         try {
             String encoded = encodePowerShell(script);

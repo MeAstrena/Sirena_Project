@@ -18,6 +18,14 @@ public class DataProviderJdbc implements IDataProvider {
     private final String jdbcUser;
     private final String jdbcPassword;
 
+    static {
+        try {
+            Class.forName("org.h2.Driver");
+        } catch (ClassNotFoundException e) {
+            log.error("Драйвер H2 не найден", e);
+        }
+    }
+
     public DataProviderJdbc() {
         this(System.getProperty("sirena.jdbc.url", Constants.JDBC_URL),
                 Constants.JDBC_USER,

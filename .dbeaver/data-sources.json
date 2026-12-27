@@ -8,8 +8,8 @@
 			"save-password": true,
 			"configuration": {
 				"database": "C:/Users/Astrena/OneDrive/Изображения/SIRENA project/Sirena Project/data/voice_commands.csv",
-				"url": "jdbc:h2:C:/Users/Astrena/OneDrive/Изображения/SIRENA project/Sirena Project/data/voice_commands.csv",
-				"configurationType": "MANUAL",
+				"url": "jdbc:h2:file:C:/Users/Astrena/OneDrive/Изображения/SIRENA project/Sirena Project/data/sirena_db",
+				"configurationType": "URL",
 				"type": "dev",
 				"auth-model": "native"
 			},

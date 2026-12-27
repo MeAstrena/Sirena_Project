@@ -245,7 +245,10 @@ public class SirenaClient {
         if (requireWakeWord) {
             String commandPart = extractCommandAfterWakeWord(normalized);
             if (commandPart == null) {
-                log.debug("Фраза без активационного слова 'Сирена': {}", phrase);
+                String matched = findMatchedAlias(normalized);
+                if (matched != null) {
+                    log.debug("Фраза без активационного слова 'Сирена': {}", matched);
+                }
                 return false;
             }
             if (commandPart.isEmpty()) {
@@ -480,6 +483,24 @@ public class SirenaClient {
         }
     }
 
+    private String findMatchedAlias(String phrase) {
+        if (phrase == null) return null;
+        String normalized = phrase.trim().toLowerCase(Locale.ROOT).replace("ё", "е");
+        String best = null;
+        int bestLen = -1;
+        for (VoiceCommand cmd : cachedCommands) {
+            if (cmd.getTriggerPhrase() == null) continue;
+            for (String alias : cmd.getTriggerPhrase().split("\\|")) {
+                String cleanAlias = alias.trim().toLowerCase(Locale.ROOT).replace("ё", "е");
+                if (cleanAlias.isEmpty()) continue;
+                if (normalized.contains(cleanAlias) && cleanAlias.length() > bestLen) {
+                    bestLen = cleanAlias.length();
+                    best = cleanAlias;
+                }
+            }
+        }
+        return best;
+    }
 
     public static void main(String[] args) {
         enableUtf8Console();

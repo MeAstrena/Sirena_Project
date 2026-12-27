@@ -38,6 +38,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import javax.imageio.ImageIO;
 
 public class CommandExecutor {
+    private int lastKnownVolume = -1;
+    private int volumeBeforeMute = -1;
+    private boolean mutedByAssistant = false;
     private static final Logger log = LogManager.getLogger(CommandExecutor.class);
     private static final String AUDIO_CS =
             "using System;\n" +
@@ -749,6 +752,7 @@ public class CommandExecutor {
         String val = String.format(Locale.ROOT, "%.2f", clamped / 100.0f);
         runAudioPs("[AudioControl]::SetVolume(" + val + ") | Out-Null\n" +
                 "[AudioControl]::SetMute($false) | Out-Null\n");
+        lastKnownVolume = clamped;
         log.info("Громкость установлена на {}%", clamped);
         speak("Громкость установлена на " + clamped + " процентов");
     }
@@ -767,20 +771,42 @@ public class CommandExecutor {
                         "[AudioControl]::SetMute($false) | Out-Null\n" +
                         "[Math]::Round($new * 100)\n");
         int result = parseIntSafe(out);
+        lastKnownVolume = result;
         String dir = deltaPercent > 0 ? "увеличена" : "уменьшена";
         log.info("Громкость {} до {}%", dir, result);
         speak("Громкость " + result + " процентов");
     }
 
     private void muteSound() {
-        runAudioPs("[AudioControl]::SetMute($true) | Out-Null\n");
-        log.info("Звук выключен");
+        if (!mutedByAssistant) {
+            int v;
+            if (lastKnownVolume >= 0) {
+                v = lastKnownVolume;
+            } else {
+                String cur = runAudioPsOutput("[Math]::Round([AudioControl]::GetVolume() * 100)");
+                v = parseIntSafe(cur);
+            }
+            volumeBeforeMute = Math.max(0, Math.min(100, v));
+            mutedByAssistant = true;
+        }
+        runAudioPs("[AudioControl]::SetMute($true) | Out-Null");
+        log.info("Звук выключен. Сохранённая громкость: {}%", volumeBeforeMute);
         speak("Звук выключен");
     }
 
     private void unmuteSound() {
-        runAudioPs("[AudioControl]::SetMute($false) | Out-Null\n");
-        log.info("Звук включён");
+        runAudioPs("[AudioControl]::SetMute($false) | Out-Null");
+
+        if (volumeBeforeMute >= 0) {
+            String val = String.format(Locale.ROOT, "%.2f", volumeBeforeMute / 100.0f);
+            runAudioPs("[AudioControl]::SetVolume(" + val + ") | Out-Null");
+            lastKnownVolume = volumeBeforeMute;
+            log.info("Звук включён. Громкость восстановлена: {}%", volumeBeforeMute);
+        } else {
+            log.info("Звук включён");
+        }
+
+        mutedByAssistant = false;
         speak("Звук включён");
     }
 

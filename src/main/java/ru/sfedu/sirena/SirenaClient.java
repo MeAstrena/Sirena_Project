@@ -320,6 +320,13 @@ public class SirenaClient {
                     delta = -delta;
                 }
                 executor.changeVolume(delta);
+            } else if ("brightness_set:dynamic".equalsIgnoreCase(payload)) {
+                Integer level = extractVolume(normalized);
+                if (level != null) {
+                    executor.setBrightness(level);
+                } else {
+                    executor.speak("Не поняла яркость. Скажите число от 0 до 100");
+                }
             } else {
                 executor.execute(payload);
             }

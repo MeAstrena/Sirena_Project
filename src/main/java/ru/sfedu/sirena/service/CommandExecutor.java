@@ -817,7 +817,7 @@ public class CommandExecutor {
         setBrightness(Math.max(0, Math.min(100, current + delta)));
     }
 
-    private void setBrightness(int level) {
+    public void setBrightness(int level) {
         int clamped = Math.max(0, Math.min(100, level));
         String script = "(Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods).WmiSetBrightness(1, " + clamped + ")";
         runPowerShell(script);
